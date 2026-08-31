@@ -8,19 +8,26 @@
 
   const D = window.MockData;
   try {
-    const persistedInspections = JSON.parse(localStorage.getItem('equipmentInspectionRecordsDemo') || '[]');
-    if (Array.isArray(persistedInspections) && persistedInspections.length) {
-      const existing = new Set(D.equipment[0].inspectionRecords.map(record => record.cert));
-      persistedInspections.filter(record => !existing.has(record.cert)).forEach(record => D.equipment[0].inspectionRecords.push(record));
-      const latest = D.equipment[0].inspectionRecords[D.equipment[0].inspectionRecords.length - 1];
-      Object.assign(D.equipment[0], { checkDate:latest.date, checkDept:latest.dept, valid:latest.valid, cert:latest.cert, certificateFile:latest.file, inspectionResult:latest.result });
-    }
-  } catch (_) {}
-  try {
     const addedDevices = JSON.parse(localStorage.getItem('equipmentAddedDevicesDemo') || '[]');
     if (Array.isArray(addedDevices)) addedDevices.forEach(device => {
       if (device && device.id && !D.equipment.some(item => item.id === device.id)) D.equipment.push(device);
     });
+  } catch (_) {}
+  try {
+    const persistedInspections = JSON.parse(localStorage.getItem('equipmentInspectionRecordsDemo') || '[]');
+    if (Array.isArray(persistedInspections) && persistedInspections.length) {
+      persistedInspections.forEach(record => {
+        const target = D.equipment.find(device => device.id === record.equipmentId) || D.equipment[0];
+        target.inspectionRecords = target.inspectionRecords || [];
+        if (!target.inspectionRecords.some(item => item.cert === record.cert)) target.inspectionRecords.push(record);
+      });
+      D.equipment.forEach(device => {
+        const records = device.inspectionRecords || [];
+        if (!records.length) return;
+        const latest = records[records.length - 1];
+        Object.assign(device, { checkDate:latest.date, checkDept:latest.dept, valid:latest.valid, cert:latest.cert, certificateFile:latest.file, inspectionResult:latest.result });
+      });
+    }
   } catch (_) {}
   try {
     const companyBindings = JSON.parse(localStorage.getItem('equipmentTestingCompanyBindings') || '{}');
@@ -195,7 +202,10 @@
   }
 
   function inspectionRecordsTable(records) {
-    return `<div class="table-scroll"><table class="data-table inspection-record-table"><thead><tr>${['检定日期','检定部门','检定结果','有效期','检定证书号','检定证书附件','来源','操作'].map(label=>`<th>${label}</th>`).join('')}</tr></thead><tbody>${records.map(record=>`<tr><td>${record.date}</td><td>${record.dept}</td><td>${tag(record.result)}</td><td>${record.valid}</td><td>${record.cert}</td><td><button class="link-btn file-name" data-preview-file="${esc(record.file)}">${esc(record.file)}</button></td><td>${record.source}</td><td><button class="link-btn" data-download-file="${esc(record.file)}">下载</button></td></tr>`).join('')}</tbody></table></div>`;
+    const rows = records.length
+      ? records.map(record=>`<tr><td>${esc(record.date)}</td><td>${esc(record.dept)}</td><td>${esc(record.valid)}</td><td>${esc(record.cert)}</td><td>${tag(record.result)}</td><td>${attachmentView(record.file)}</td></tr>`).join('')
+      : '<tr><td class="empty-table-cell" colspan="6">暂无检定记录</td></tr>';
+    return `<div class="table-scroll"><table class="data-table inspection-record-table"><thead><tr>${['最近检定日期','检定部门','有效期','检定证书号','检定结果','检定证书附件'].map(label=>`<th>${label}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
   }
 
   function testingCompanyOptions(selectedId) {
@@ -205,14 +215,24 @@
   function equipmentForm(mode) {
     const readonly = mode === 'detail';
     const editing = mode !== 'add';
-    const e = editing ? routeEquipment() : {id:'DE20260829019',status:'空闲',enabled:'启用'};
+    const e = editing ? routeEquipment() : {id:'DE20260829019',status:'空闲',enabled:'启用',period:'12',trace:'检定',inspectionResult:'合格'};
     const lockedBaseAssets = mode === 'edit';
-    const lockedInspection = mode === 'edit';
     const input = (value='', placeholder='', ro=false, id='') => `<input class="control" ${id?`id="${id}"`:''} value="${esc(value)}" placeholder="${esc(placeholder)}" ${readonly || ro ? 'readonly' : ''}>`;
     const field = (label, control, required=false) => `<div class="form-field"><label class="${required?'required':''}">${label}</label>${control}</div>`;
     const invoiceControl = mode === 'add' ? uploadControl('purchaseInvoice','上传发票') : attachmentView(e.invoice);
-    const certificateControl = mode === 'add' ? uploadControl('inspectionCertificate','上传证书') : attachmentView(e.certificateFile,{source:'每条记录限1个附件'});
     const companyControl = editing ? input(e.testingCompanyName,'',true) : `<select class="control" id="equipmentTestingCompany">${testingCompanyOptions(e.testingCompanyId)}</select>`;
+    const periodValue = String(e.period || '12').replace('个月','');
+    const periodControl = readonly ? input(`${periodValue}个月`,'',true,'equipmentPeriod') : `<select class="control" id="equipmentPeriod">${['6','12','24'].map(value=>`<option value="${value}" ${value===periodValue?'selected':''}>${value}个月</option>`).join('')}</select>`;
+    const traceControl = readonly ? input(e.trace||'检定','',true,'equipmentTrace') : `<select class="control" id="equipmentTrace">${['检定','校准','检测','送检','停用','其他'].map(value=>option(value,e.trace||'检定')).join('')}</select>`;
+    const initialInspectionFields = `<div class="inspection-subhead"><strong>首次检定信息</strong><span>保存设备后生成第一条检定记录，来源为首次建档</span></div><div class="form-grid inspection-entry-grid">
+      ${field('检定日期',`<input class="control" id="inspectionDate" type="date" value="${esc(e.checkDate||'')}">`,true)}
+      ${field('检定部门',input(e.checkDept,'请输入检定部门',false,'inspectionDept'),true)}
+      ${field('有效期',`<input class="control" id="inspectionValid" type="date" value="${esc(e.valid||'')}">`,true)}
+      ${field('检定证书号',input(e.cert,'请输入检定证书号',false,'inspectionCert'),true)}
+      ${field('检定结果',`<select class="control" id="inspectionResult">${['合格','不合格'].map(value=>option(value,e.inspectionResult||'合格')).join('')}</select>`,true)}
+      ${field('检定证书附件',`<span class="inspection-upload">${uploadControl('inspectionCertificate','选择文件')}<span class="field-help">仅允许上传1个检定证书附件</span></span>`,true)}
+    </div>`;
+    const historyInspectionFields = `<div class="inspection-subhead"><strong>历史检定明细</strong><span>检定申请完成归还后自动新增一行，不覆盖原记录</span></div>${inspectionRecordsTable(e.inspectionRecords || [])}`;
     return `<div class="form-page" data-equipment-id="${esc(e.id)}">
       <section class="form-section"><div class="section-title">基础信息</div><div class="form-grid">
         ${field('设备编号',input(e.id,'系统自动生成',true,'equipmentId'),true)}${field('设备名称',input(e.name,'请输入设备名称',lockedBaseAssets,'equipmentName'),true)}${field('规格型号',input(e.model,'请输入规格型号',lockedBaseAssets,'equipmentModel'),true)}
@@ -221,15 +241,13 @@
       <section class="form-section"><div class="section-title">资产信息</div><div class="form-grid">
         ${field('归属部门',`<select class="control" id="equipmentDept" ${editing?'disabled':''}><option>${e.dept||'请选择归属部门'}</option>${['钢结构','市政桥梁','地基','材料'].filter(x=>x!==e.dept).map(x=>option(x)).join('')}</select>`,true)}${field('购置时间',`<input class="control" id="equipmentPurchaseDate" type="date" value="${e.purchaseDate||''}" ${editing?'disabled':''}>`)}${field('购置金额',input(e.purchaseAmount,'请输入购置金额',lockedBaseAssets,'equipmentPurchaseAmount'))}${field('采购发票',invoiceControl)}
       </div>${mode==='add'?'<div class="attachment-rule">每台设备仅允许上传1个采购发票；保存后不可替换、删除或重新上传。</div>':mode==='edit'?'<div class="locked-section-note">设备完成首次建档后，资产信息及采购发票不可修改。</div>':''}</section>
-      <section class="form-section"><div class="section-title">检定信息</div><div class="form-grid">
-        ${field('检定周期',`<select class="control" ${readonly?'disabled':''}><option>${editing?e.period:'请选择检定周期'}</option><option>6</option><option>12</option><option>24</option></select>`,true)}${field('溯源方式',`<select class="control" ${readonly?'disabled':''}><option>${editing?e.trace:'请选择溯源方式'}</option>${['检测','检定','停用','校准','送检','其他'].filter(x=>x!==e.trace).map(x=>option(x)).join('')}</select>`,true)}${field('最近检定日期',`<input class="control" type="date" value="${e.checkDate||''}" ${readonly||lockedInspection?'disabled':''}>`)}
-        ${field('检定部门',input(e.checkDept,'请输入检定部门',lockedInspection))}${field('有效期',input(e.valid,'自动计算',lockedInspection))}${field('检定证书号',input(e.cert,'请输入检定证书号',lockedInspection))}${field('检定结果',`<select class="control" ${readonly||lockedInspection?'disabled':''}>${['合格','不合格'].map(x=>option(x,e.inspectionResult||'合格')).join('')}</select>`)}${field('检定证书附件',certificateControl)}
-      </div>${mode==='add'?'<div class="attachment-rule">首次建档可录入检定信息并上传1个证书附件；后续记录只能由检定申请完成归还后自动新增。</div>':mode==='edit'?'<div class="locked-section-note">最近检定信息建档后不可手工修改，只能由检定申请完成归还后自动更新。</div>':''}</section>
+      <section class="form-section"><div class="section-title">检定信息</div><div class="form-grid inspection-base-grid">
+        ${field('检定周期',periodControl,true)}${field('溯源方式',traceControl,true)}
+      </div>${mode==='add'?initialInspectionFields:historyInspectionFields}${mode==='edit'?'<div class="locked-section-note inspection-lock-note">历史检定记录不可手工修改，只能由检定申请完成归还后自动新增。</div>':''}</section>
       <section class="form-section"><div class="section-title">状态信息</div><div class="form-grid two">
         ${field('设备状态',`<select class="control" id="equipmentStatus" data-original-status="${e.status}" ${readonly || mode==='add'?'disabled':''}>${(e.status==='丢失'?['丢失','空闲','报废']:['空闲','报废']).map(x=>option(x,e.status)).join('')}</select>`,true)}${field('启用状态',`<select class="control" id="equipmentEnabled" ${readonly?'disabled':''}>${['启用','禁用'].map(x=>option(x,e.enabled)).join('')}</select>`,true)}
         ${mode==='edit'&&e.status==='丢失'?field('找回说明',`<textarea class="control" id="recoveryNote" placeholder="状态改为空闲时必填"></textarea>`):''}${mode==='edit'&&e.status==='丢失'?field('报废原因 / 处置说明',`<textarea class="control" id="disposalNote" placeholder="状态改为报废时必填"></textarea>`):''}
       </div>${mode==='edit'&&e.status==='丢失'?'<div class="info-note danger-note"><b>!</b>丢失设备可直接找回为空闲或处置为报废；找回后启用状态仍保持禁用。</div>':''}</section>
-      ${readonly?`<section class="form-section"><div class="section-title">检定记录</div>${inspectionRecordsTable(e.inspectionRecords || [])}</section>`:''}
       <div class="form-actions">${readonly?`<button class="btn btn-primary" data-nav="ledger">返回</button>`:`<button class="btn btn-primary" data-save-go="ledger">保存</button><button class="btn" data-nav="ledger">取消</button>`}</div>
     </div>`;
   }
@@ -486,6 +504,9 @@
       const device = D.equipment.find(item => item.id === id);
       const status = document.getElementById('equipmentStatus');
       const enabled = document.getElementById('equipmentEnabled');
+      const period = document.getElementById('equipmentPeriod');
+      const trace = document.getElementById('equipmentTrace');
+      if (device && period && trace) Object.assign(device,{period:period.value,trace:trace.value});
       if (status && status.dataset.originalStatus === '丢失') {
         const note = status.value === '空闲' ? (document.getElementById('recoveryNote') || {}).value : (document.getElementById('disposalNote') || {}).value;
         if (status.value === '空闲' && !String(note||'').trim()) { toast('丢失设备找回时必须填写找回说明'); return; }
@@ -509,10 +530,23 @@
     const fieldValue = fieldId => (document.getElementById(fieldId) || {}).value || '';
     const invoiceInput = document.getElementById('purchaseInvoice');
     const certificateInput = document.getElementById('inspectionCertificate');
+    const inspection = {
+      date:fieldValue('inspectionDate'),
+      dept:fieldValue('inspectionDept').trim(),
+      valid:fieldValue('inspectionValid'),
+      cert:fieldValue('inspectionCert').trim(),
+      result:fieldValue('inspectionResult'),
+      file:certificateInput && certificateInput.files[0] ? certificateInput.files[0].name : '',
+      source:'首次建档'
+    };
+    if (!inspection.date || !inspection.dept || !inspection.valid || !inspection.cert || !inspection.result || !inspection.file) {
+      toast('请完整填写首次检定信息并上传检定证书附件');
+      return;
+    }
     const device = {
       id, name:fieldValue('equipmentName') || '新建设备', model:fieldValue('equipmentModel'), tech:fieldValue('equipmentTech'), maker:fieldValue('equipmentMaker'), factoryNo:fieldValue('equipmentFactoryNo'), currentNo:fieldValue('equipmentCurrentNo'),
       dept:fieldValue('equipmentDept') === '请选择归属部门' ? '' : fieldValue('equipmentDept'), purchaseDate:fieldValue('equipmentPurchaseDate'), purchaseAmount:fieldValue('equipmentPurchaseAmount'), invoice:invoiceInput && invoiceInput.files[0] ? invoiceInput.files[0].name : '',
-      status:'空闲', enabled:'启用', checkDate:'', valid:'', cert:'', created:'2026-08-29 15:30', period:'', trace:'', checkDept:'', inspectionResult:'合格', certificateFile:certificateInput && certificateInput.files[0] ? certificateInput.files[0].name : '', currentApplication:'', inspectionRecords:[], hasHistory:false,
+      status:'空闲', enabled:'启用', checkDate:inspection.date, valid:inspection.valid, cert:inspection.cert, created:'2026-08-31 16:21', period:fieldValue('equipmentPeriod'), trace:fieldValue('equipmentTrace'), checkDept:inspection.dept, inspectionResult:inspection.result, certificateFile:inspection.file, currentApplication:'', inspectionRecords:[inspection], hasHistory:false,
       ...companyData
     };
     const devices = JSON.parse(localStorage.getItem('equipmentAddedDevicesDemo') || '[]').filter(item => item.id !== id);
@@ -559,7 +593,7 @@
         if(reasonParam()==='检定'){
           const normal=Array.from(document.querySelectorAll('.device-condition')).filter(select=>select.value==='正常');
           const records=JSON.parse(localStorage.getItem('equipmentInspectionRecordsDemo')||'[]');
-          normal.forEach(select=>{const index=select.dataset.index;const file=document.getElementById(`returnCertificate${index}`);const certInput=document.querySelector(`.reason-detail[data-index="${index}"] input[value^="JD"]`);const record={date:'2026-08-29',dept:'湖北省计量测试技术研究院',result:'合格',valid:'2027-08-28',cert:certInput?certInput.value:`JD20260829${String(records.length+1).padStart(3,'0')}`,file:file.files[0].name,source:'检定申请'};if(!records.some(item=>item.cert===record.cert))records.push(record);});
+          normal.forEach(select=>{const index=select.dataset.index;const file=document.getElementById(`returnCertificate${index}`);const certInput=document.querySelector(`.reason-detail[data-index="${index}"] input[value^="JD"]`);const equipmentId=(select.closest('[data-return-device]')||{}).dataset?.returnDevice||'';const record={equipmentId,date:'2026-08-29',dept:'湖北省计量测试技术研究院',result:'合格',valid:'2027-08-28',cert:certInput?certInput.value:`JD20260829${String(records.length+1).padStart(3,'0')}`,file:file.files[0].name,source:'检定申请'};if(!records.some(item=>item.equipmentId===record.equipmentId&&item.cert===record.cert))records.push(record);});
           localStorage.setItem('equipmentInspectionRecordsDemo',JSON.stringify(records));
         }
         const reminded=persistReturnState();

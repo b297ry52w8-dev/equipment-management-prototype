@@ -238,12 +238,23 @@ a { color: var(--primary-color); text-decoration: none; }
 .selected-file-name { color: #778392; max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-locked label { color: #9ca5af; background: #f0f2f5; border-color: #e1e5ea; pointer-events: none; }
 .attachment-rule { margin-top: 14px; padding-left: 128px; color: #8793a2; font-size: 13px; }
-.inspection-record-table { min-width: 1280px; }
-.inspection-record-table th:nth-child(1), .inspection-record-table th:nth-child(4) { width: 125px; }
-.inspection-record-table th:nth-child(2) { width: 230px; }
-.inspection-record-table th:nth-child(3), .inspection-record-table th:nth-child(7), .inspection-record-table th:nth-child(8) { width: 100px; }
-.inspection-record-table th:nth-child(5) { width: 155px; }
-.inspection-record-table th:nth-child(6) { width: 240px; }
+.inspection-base-grid { grid-template-columns: repeat(2, minmax(320px, 1fr)); max-width: 1040px; }
+.inspection-subhead { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin: 26px 0 16px; }
+.inspection-subhead strong { color: #273341; font-size: 15px; }
+.inspection-subhead span { color: #8a96a8; font-size: 13px; }
+.inspection-entry-grid { padding-top: 2px; }
+.inspection-upload { display: block; width: 100%; min-width: 0; }
+.inspection-upload .upload-control { min-height: 32px; }
+.field-help { display: block; margin-top: 7px; color: #8a96a8; font-size: 12px; }
+.inspection-lock-note { padding-left: 0; }
+.inspection-record-table { min-width: 1120px; }
+.inspection-record-table th:nth-child(1), .inspection-record-table th:nth-child(3) { width: 145px; }
+.inspection-record-table th:nth-child(2) { width: 260px; }
+.inspection-record-table th:nth-child(4) { width: 170px; }
+.inspection-record-table th:nth-child(5) { width: 110px; }
+.inspection-record-table th:nth-child(6) { width: 310px; }
+.inspection-record-table .attachment-view { justify-content: flex-start; }
+.empty-table-cell { height: 78px; text-align: center !important; color: #929dad; }
 .record-summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: #e6eaf0; border: 1px solid #e6eaf0; }
 .summary-item { background: #fff; padding: 16px 20px; min-height: 70px; }
 .summary-label { color: #7a8796; margin-bottom: 9px; }
