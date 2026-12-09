@@ -193,7 +193,7 @@
   }
 
   function qrPreviewModal() {
-    return `<div class="modal-mask" id="qrPreviewModal"><div class="modal qr-modal"><div class="modal-header"><span>设备二维码</span><span class="modal-close" data-close-qr>×</span></div><div class="modal-body"><div class="qr-label-preview" id="qrLabelPreview"></div><div class="qr-rule-note">下载文件为白底横向 PNG 标签（60 × 40mm，300dpi），右侧设备编号上方显示“浙江中能”，二维码保留扫码静区。</div></div><div class="modal-footer"><button class="btn btn-primary" data-download-qr>⇩ 下载二维码</button><button class="btn" data-close-qr>关闭</button></div></div></div>`;
+    return `<div class="modal-mask" id="qrPreviewModal"><div class="modal qr-modal"><div class="modal-header"><span>设备二维码</span><span class="modal-close" data-close-qr>×</span></div><div class="modal-body"><div class="qr-label-preview" id="qrLabelPreview"></div><div class="qr-rule-note">白底横向 PNG 标签（60 × 40mm，300dpi）；右侧从上到下依次为浙江中能、设备名称、设备编码，二维码保留扫码静区。</div></div><div class="modal-footer"><button class="btn btn-primary" data-download-qr>⇩ 下载二维码</button><button class="btn" data-close-qr>关闭</button></div></div></div>`;
   }
 
   function messageModal(id, title, message, buttons='<button class="btn btn-primary" data-close-message>确定</button>') {
@@ -250,9 +250,9 @@
       ${field('检定证书附件',`<span class="inspection-upload">${uploadControl('inspectionCertificate','选择文件')}<span class="field-help">仅允许上传1个检定证书附件</span></span>`,true)}
     </div>`;
     const historyInspectionFields = `<div class="inspection-subhead"><strong>历史检定明细</strong><span>检定申请完成归还后自动新增一行，不覆盖原记录</span></div>${inspectionRecordsTable(e.inspectionRecords || [])}`;
-    const qrPanel = mode === 'detail' ? `<aside class="equipment-qr-panel"><div class="equipment-qr-title">设备二维码</div><div class="detail-qr-square" id="detailQrSquare"></div><button class="link-btn qr-download-link" data-download-detail-qr="${esc(e.id)}">⇩ 下载二维码</button></aside>` : '';
+    const qrPanel = editing ? `<aside class="equipment-qr-panel"><div class="equipment-qr-title">设备二维码</div><div class="detail-qr-label" id="detailQrLabel"></div><button class="link-btn qr-download-link" data-download-detail-qr="${esc(e.id)}">⇩ 下载二维码</button></aside>` : '';
     return `<div class="form-page" data-equipment-id="${esc(e.id)}">
-      <section class="form-section"><div class="section-title">基础信息</div><div class="equipment-base-layout"><div class="form-grid">
+      <section class="form-section"><div class="section-title">基础信息</div><div class="equipment-base-layout${qrPanel?' has-qr-label':''}"><div class="form-grid">
         ${field('设备编号',input(e.id,'系统自动生成',true,'equipmentId'),true)}${field('设备名称',input(e.name,'请输入设备名称',lockedBaseAssets,'equipmentName'),true)}${field('规格型号',input(e.model,'请输入规格型号',lockedBaseAssets,'equipmentModel'),true)}
         ${field('技术参数',input(e.tech,'请输入技术参数',lockedBaseAssets,'equipmentTech'))}${field('生产厂家',input(e.maker,'请输入生产厂家',lockedBaseAssets,'equipmentMaker'))}${field('出厂编号',input(e.factoryNo,'请输入出厂编号',lockedBaseAssets,'equipmentFactoryNo'))}${field('现有编号',input(e.currentNo,'请输入现有编号',lockedBaseAssets,'equipmentCurrentNo'))}${field('归属检测公司',companyControl)}${field('放置位置',input(e.placement && e.placement!=='未设置'?e.placement:(readonly?'未设置':''),'请输入设备放置位置',mode==='edit'&&!canEditPlacement,'equipmentPlacement'))}
       </div>${qrPanel}</div>${mode==='edit'?'<div class="locked-section-note">设备编号、设备名称及其他基础信息不可修改；仅具有放置位置编辑权限的人员可更新放置位置，位置修改不更换二维码。</div>':''}</section>
@@ -682,8 +682,8 @@
     updateReborrow();
     updateLostDispositionFields();
     document.querySelectorAll('.device-condition').forEach(select=>syncReturnDeviceState(select.dataset.index,false));
-    const square = document.getElementById('detailQrSquare');
-    if (square && Q) Q.renderSquare(square, routeEquipment(), 176);
+    const label = document.getElementById('detailQrLabel');
+    if (label && Q) Q.renderLabel(label, routeEquipment());
   }
 
   document.addEventListener('click', event => {

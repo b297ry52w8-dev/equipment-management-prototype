@@ -63,11 +63,19 @@
     qr.setAttribute('aria-label', `${device.name}二维码`);
   }
 
+  function renderLabel(target, device) {
+    const canvas = labelCanvas(device);
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', `浙江中能，${device.name}，${device.id}，设备二维码标签`);
+    target.replaceChildren(canvas);
+  }
+
   function wrapName(ctx, text, maxWidth) {
     const chars = Array.from(String(text || ''));
     const lines = ['', ''];
+    let index = 0;
     for (const char of chars) {
-      const index = ctx.measureText(lines[0] + char).width <= maxWidth ? 0 : 1;
+      if (index === 0 && ctx.measureText(lines[0] + char).width > maxWidth) index = 1;
       if (index === 1 && ctx.measureText(lines[1] + char).width > maxWidth) {
         lines[1] = lines[1].slice(0, Math.max(0, lines[1].length - 1)) + '…';
         break;
@@ -92,12 +100,12 @@
     ctx.drawImage(qr, qrX, qrY, qrSize, qrSize);
     ctx.fillStyle = '#d9dee8'; ctx.fillRect(334, 88, 2, 296);
     const textX = 356; const textWidth = canvas.width - textX - 24;
-    ctx.fillStyle = '#101828'; ctx.font = '700 38px "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = '#101828'; ctx.font = '700 36px "Microsoft YaHei", sans-serif';
+    ctx.fillText('浙江中能', textX, 164);
+    ctx.font = '700 40px "Microsoft YaHei", sans-serif';
     const lines = wrapName(ctx, device.name, textWidth);
-    const nameY = lines.length > 1 ? 154 : 178;
+    const nameY = lines.length > 1 ? 221 : 246;
     lines.forEach((line, index) => ctx.fillText(line, textX, nameY + index * 50));
-    ctx.font = '600 32px "Microsoft YaHei", sans-serif';
-    ctx.fillText('浙江中能', textX, 280);
     ctx.fillStyle = '#344054';
     let codeFontSize = 29;
     ctx.font = `500 ${codeFontSize}px Arial, "Microsoft YaHei", sans-serif`;
@@ -105,7 +113,7 @@
       codeFontSize--;
       ctx.font = `500 ${codeFontSize}px Arial, "Microsoft YaHei", sans-serif`;
     }
-    ctx.fillText(device.id, textX, 326, textWidth);
+    ctx.fillText(device.id, textX, lines.length > 1 ? 340 : 326, textWidth);
     return canvas;
   }
 
@@ -191,5 +199,5 @@
     try { return new URL(text).searchParams.get('id') || ''; } catch (_) { return ''; }
   }
 
-  window.EquipmentQR = { KEYS, PUBLIC_BASE, read, write, ensureCodes, getCode, renderSquare, labelCanvas, downloadLabel, downloadBatch, getScan, setScan, clearScan, scannedCount, parseEquipmentId, safeName };
+  window.EquipmentQR = { KEYS, PUBLIC_BASE, read, write, ensureCodes, getCode, renderSquare, renderLabel, labelCanvas, downloadLabel, downloadBatch, getScan, setScan, clearScan, scannedCount, parseEquipmentId, safeName };
 })();
