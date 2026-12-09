@@ -9,10 +9,12 @@
   const mobileStateKey = 'aiInspectionMobileEquipmentStates';
   const mobileHistoryKey = 'aiInspectionMobileEquipmentHistory';
   const mobileLostReminderKey = 'aiInspectionMobileLostReminders';
+  const Q = window.EquipmentQR;
+  const NEW_APPLICATION_ID = 'SQ202612090001';
 
   const devices = [
-    { id: 'DE20260801001', name: '超声波测厚仪', model: 'UTM-1200', department: '市政桥梁', status: '空闲', enabled: true },
-    { id: 'DE20260801007', name: '激光测距仪', model: 'LM-80', department: '钢结构', status: '空闲', enabled: true },
+    { id: 'DE20260801001', name: '超声波测厚仪', model: 'UTM-1200', department: '市政桥梁', status: '空闲', enabled: true, placement:'一楼设备室A区3号货架' },
+    { id: 'DE20260801007', name: '激光测距仪', model: 'LM-80', department: '钢结构', status: '空闲', enabled: true, placement:'一楼设备室B区1号货架' },
     { id: 'DE20260501009', name: '钢筋扫描仪', model: 'RC-800', department: '地基', status: '空闲', enabled: true },
     { id: 'DE20260401005', name: '混凝土强度仪', model: 'REB-530', department: '市政桥梁', status: '空闲', enabled: true },
     { id: 'DE20260601011', name: '裂缝测宽仪', model: 'HC-CK103', department: '材料', status: '维修', enabled: true, applicationNo: 'SQ202608280004' },
@@ -20,6 +22,9 @@
     { id: 'DE20260701003', name: '全站仪', model: 'TS-07', department: '地基', status: '空闲', enabled: false },
     { id: 'DE20260831012', name: '裂缝深度仪', model: 'FD-500', department: '钢结构', status: '丢失', enabled: false },
   ];
+  if (window.MockData && Array.isArray(window.MockData.equipment)) {
+    window.MockData.equipment.forEach(item=>{if(!devices.some(device=>device.id===item.id))devices.push({id:item.id,name:item.name,model:item.model,department:item.dept,status:item.status,enabled:item.enabled==='启用',applicationNo:item.currentApplication||'',placement:item.placement&&item.placement!=='未设置'?item.placement:''});});
+  }
 
   const tasks = [
     { id: 'RW202608310021', station: '武汉站', status: '待检测' },
@@ -41,6 +46,9 @@
     { id: 'GH202608280009', application: 'SQ202608280004', person: '吴文浩', reason: '维修', task: '', time: '2026-08-28 至 2026-08-31', status: '待处理', date: '', deviceIds: ['DE20260601011'] },
     { id: 'GH202608230006', application: 'SQ202608210003', person: '吴文浩', reason: '检测', task: 'RW202608210016｜襄阳东站', time: '2026-08-21 至 2026-08-23', status: '已完成', date: '2026-08-23', deviceIds: ['DE20260501009'] },
   ];
+  if (window.MockData && Array.isArray(window.MockData.returns)) {
+    window.MockData.returns.forEach(item=>{if(!returnOrders.some(order=>order.id===item.id))returnOrders.push({id:item.id,application:item.app,person:item.person,reason:item.reason,task:item.reason==='检测'?'RW20260828001｜武汉站':'',time:`${item.start} 至 ${item.end}`,status:item.status,date:item.date==='-'?'':item.date,deviceIds:(item.devices||[]).map(device=>device.id)});});
+  }
 
   const usageRecords = [
     { id: 'DE20260801001', name: '超声波测厚仪', model: 'UTM-1200', status: '占用', order: 'SQ202608310001', applicant: '吴文浩', time: '2026-08-31 至 2026-09-02' },
@@ -79,7 +87,7 @@
     const node = document.createElement('div'); node.className = 'toast'; node.textContent = message; document.body.appendChild(node);
     setTimeout(() => node.remove(), 2200);
   }
-  function statusClass(status) { return ({ '空闲': 'idle', '占用': 'occupied', '维修': 'repair', '检定': 'inspect', '丢失': 'lost', '报废': 'scrap', '待处理': 'pending', '已完成': 'done', '未开始': 'not-started', '使用中': 'normal', '已结束': 'ended', '正常': 'normal', '异常': 'danger' })[status] || ''; }
+  function statusClass(status) { return ({ '空闲': 'idle', '占用': 'occupied', '维修': 'repair', '检定': 'inspect', '丢失': 'lost', '报废': 'scrap', '待处理': 'pending', '已完成': 'done', '未开始': 'not-started', '使用中': 'normal', '已结束': 'ended', '正常': 'normal', '异常': 'danger', '已扫码':'normal', '未扫码':'danger' })[status] || ''; }
 
   function statusBar() {
     return '<div class="status-bar"><span>16:21</span><span class="system-icons"><span class="signal">▮▮▮▮</span><span>⌁</span><span class="battery">35</span></span></div>';
@@ -110,7 +118,9 @@
 
   function getApplications() {
     const created = load(applicationsKey, []);
-    return [...created, ...defaultApplications].filter(item => (item.applicant || '吴文浩') === '吴文浩');
+    const shared = Q ? Q.read(Q.KEYS.applicationDocuments, []).map(item=>({no:item.id,applicant:item.applicant||'吴文浩',unit:item.company||'海康检测有限公司',reason:item.reason,task:item.task,start:item.start,end:item.end,createdAt:item.created,status:item.status||'未开始',overdue:item.overdue==='是',deviceIds:item.deviceIds||[],shared:true})) : [];
+    const merged=[...shared,...created,...defaultApplications].filter((item,index,list)=>list.findIndex(other=>other.no===item.no)===index);
+    return merged.filter(item => (item.applicant || '吴文浩') === '吴文浩');
   }
   function applicationCard(item) {
     const selectedDevices = devices.filter(device => item.deviceIds.includes(device.id));
@@ -130,22 +140,25 @@
     if (Array.isArray(current)) return current;
     const defaults = ['DE20260801001', 'DE20260801007']; save(selectedKey, defaults); return defaults;
   }
-  function selectedDeviceCard(device, readonly) {
-    return `<div class="selected-card"><div class="selected-grid"><span>设备编号</span><span>${device.id}</span><span>设备名称</span><span>${device.name}</span><span>规格型号</span><span>${device.model}</span><span>当前状态</span><span>${tag(device.status)}</span></div>${readonly ? '' : `<button class="remove" data-remove-device="${device.id}">移除</button>`}</div>`;
+  function selectedDeviceCard(device, readonly, documentId, reason, canMaintain) {
+    const scanned=Q&&Q.getScan('application',documentId,device.id);
+    return `<div class="selected-card"><div class="selected-grid"><span>设备编号</span><span>${device.id}</span><span>设备名称</span><span>${device.name}</span><span>规格型号</span><span>${device.model}</span><span>扫码状态</span><span>${tag(scanned?'已扫码':'未扫码')}</span><span>当前状态</span><span>${tag(device.status)}</span></div>${canMaintain?`<div class="selected-actions"><button class="btn small ${scanned?'disabled':''}" ${scanned?'disabled':''} data-go="./equipment-scan.html?type=application&document=${encodeURIComponent(documentId)}&reason=${encodeURIComponent(reason)}&back=${encodeURIComponent(location.pathname.split('/').pop()+location.search)}">${scanned?'已扫码':'扫码核验'}</button><button class="remove" data-remove-device="${device.id}" data-application-id="${documentId}">移除</button></div>`:''}</div>`;
   }
   function renderApplication() {
     const readonly = params.get('readonly') === '1';
     const record = readonly ? getApplications().find(item => item.no === params.get('application')) : null;
     const selected = devices.filter(d => (record?.deviceIds || getSelectedIds()).includes(d.id));
     const title = readonly ? '设备申请详情' : '设备申请';
+    const documentId=record?.no||NEW_APPLICATION_ID;
     const reason = record?.reason || params.get('reason') || '检测';
     const taskValue = record?.task || 'RW202608310021｜武汉站';
     const knownTask = tasks.some(t => `${t.id}｜${t.station}` === taskValue);
     const taskOptions = `${!knownTask && taskValue ? `<option value="${taskValue}" selected>${taskValue}</option>` : ''}${tasks.map(t => { const value = `${t.id}｜${t.station}`; return `<option value="${value}" ${value === taskValue ? 'selected' : ''}>${value}</option>`; }).join('')}`;
     const info = `<div class="info-row"><span>申请编号</span><span>${esc(record?.no || 'SQ202609010001')}</span></div><div class="info-row"><span>申请人</span><span>吴文浩</span></div><div class="info-row"><span>所属单位</span><span>海康检测有限公司</span></div>${record ? `<div class="info-row"><span>申请状态</span><span>${tag(record.status)}</span></div>` : ''}<div class="form-row"><label class="required">申请事由</label><select id="reason" class="control" ${readonly ? 'disabled' : ''}><option ${reason === '检测' ? 'selected' : ''}>检测</option><option ${reason === '检定' ? 'selected' : ''}>检定</option><option ${reason === '维修' ? 'selected' : ''}>维修</option></select></div>`;
     const time = `<div class="form-row" id="task-row"><label class="required">关联任务</label><select id="task" class="control" ${readonly ? 'disabled' : ''}>${taskOptions}</select></div><div class="form-row"><label class="required">申请开始日期</label><input id="start-date" class="control" type="date" value="${record?.start || '2026-08-31'}" ${readonly ? 'readonly' : ''}></div><div class="form-row"><label class="required">申请结束日期</label><input id="end-date" class="control" type="date" value="${record?.end || '2026-09-02'}" ${readonly ? 'readonly' : ''}></div><p class="hint">申请日期用于记录计划使用时间和逾期提醒，不参与设备可选判断。</p>`;
-    const choose = readonly ? '' : `<button class="btn small" id="choose-devices" data-go="./equipment-device-select.html?reason=${encodeURIComponent(reason)}">选择设备</button>`;
-    const deviceBody = selected.length ? selected.map(d => selectedDeviceCard(d, readonly)).join('') : '<div class="empty">暂未选择设备</div>';
+    const canMaintain=!readonly||['未开始','已驳回'].includes(record?.status);
+    const choose = !canMaintain ? '' : readonly ? `<button class="btn small" data-go="./equipment-scan.html?type=application&document=${encodeURIComponent(documentId)}&reason=${encodeURIComponent(reason)}&back=${encodeURIComponent(`equipment-application.html?readonly=1&application=${documentId}`)}">扫码新增/核验</button>` : `<button class="btn small" id="choose-devices" data-go="./equipment-scan.html?type=application&document=${encodeURIComponent(documentId)}&reason=${encodeURIComponent(reason)}&back=${encodeURIComponent('equipment-application.html?reason='+reason)}">扫码添加</button>`;
+    const deviceBody = selected.length ? selected.map(d => selectedDeviceCard(d, readonly, documentId, reason, canMaintain)).join('') : '<div class="empty">暂未扫码添加设备</div>';
     const actions = readonly ? '' : '<div class="action-stack"><button class="btn primary" id="submit-application">提交申请</button><button class="btn" data-go="./equipment-application-list.html">取消</button></div>';
     $app.innerHTML = shell(`<div class="content">${section('申请信息', info)}${section('任务与时间', time)}${section('关联设备', deviceBody, choose)}${actions}</div>`, { title, back: './equipment-application-list.html' });
     syncTaskRequirement();
@@ -155,7 +168,7 @@
     const reason = document.getElementById('reason'); const task = document.getElementById('task'); const row = document.getElementById('task-row');
     if (!reason || !task || !row) return;
     const isDetection = reason.value === '检测'; task.disabled = reason.disabled || !isDetection; row.querySelector('label').classList.toggle('required', isDetection);
-    const choose=document.getElementById('choose-devices'); if(choose) choose.dataset.go=`./equipment-device-select.html?reason=${encodeURIComponent(reason.value)}`;
+    const choose=document.getElementById('choose-devices'); if(choose) choose.dataset.go=`./equipment-scan.html?type=application&document=${encodeURIComponent(NEW_APPLICATION_ID)}&reason=${encodeURIComponent(reason.value)}&back=${encodeURIComponent('equipment-application.html?reason='+reason.value)}`;
   }
 
   function renderDeviceSelect() {
@@ -170,6 +183,52 @@
     $app.innerHTML = shell(`<div class="content">${filter}<div id="device-select-list" class="select-list">${cards}</div>${actions}</div>`, { title: '选择设备', back });
   }
 
+  let scanStream=null, scanFrame=0, scanPaused=false, successTimer=0;
+  function scanContext(){return {type:params.get('type')||'application',documentId:params.get('document')||NEW_APPLICATION_ID,reason:params.get('reason')||'检测',back:params.get('back')||'equipment-home.html'};}
+  function applicationEligible(device,reason){return !!device&&device.status==='空闲'&&(reason==='检测'?device.enabled:true);}
+  function scanScope(context){
+    if(context.type==='return'){const order=returnOrders.find(item=>item.id===context.documentId);return (order?.deviceIds||[]).map(id=>devices.find(device=>device.id===id)).filter(Boolean);}
+    return devices.filter(device=>applicationEligible(device,context.reason));
+  }
+  function scanCount(context){const scope=context.type==='return'?scanScope(context):(getApplications().find(item=>item.no===context.documentId)?.deviceIds||getSelectedIds()).map(id=>devices.find(device=>device.id===id)).filter(Boolean);return {done:Q?Q.scannedCount(context.type,context.documentId,scope):0,total:scope.length};}
+  function updateScanCounter(){const node=document.getElementById('scan-counter');if(!node)return;const count=scanCount(scanContext());node.textContent=`已扫码：${count.done} / ${count.total} 台`;}
+  function renderScan(){
+    const context=scanContext(); const count=scanCount(context); const back=`./${context.back}`;
+    const body=`<div class="scanner-page"><div class="scanner-stage"><video id="scanner-video" playsinline muted></video><div class="scanner-mask"><i></i><i></i><i></i><i></i><span></span></div><p>将设备二维码放入框内，即可自动识别</p></div><div class="scanner-progress"><strong id="scan-counter">已扫码：${count.done} / ${count.total} 台</strong><button class="btn primary" data-finish-scan>完成扫码</button><button class="prototype-scan" data-prototype-scan>原型测试：模拟扫描下一台</button><small>原型测试按钮仅用于无摄像头测试，不是正式业务手输入口；生产环境只允许现场摄像头扫码。</small></div></div><div class="scan-success-mask" id="scanSuccess"><div class="scan-success-card"><div class="success-check">✓</div><h2>扫码成功</h2><div class="success-info"><span>设备编号</span><strong id="successDeviceId"></strong><span>设备名称</span><strong id="successDeviceName"></strong><div class="location-panel"><span>放置位置</span><b id="successPlacement"></b></div></div><p><b id="successCountdown">30</b>秒后自动关闭</p><button class="btn primary" data-continue-scan>继续扫码</button></div></div><div class="permission-mask" id="permissionModal"><div class="permission-card"><h2>权限提示</h2><p id="permissionMessage">请开启摄像头权限后进行设备扫码。</p><button class="btn primary" data-close-permission>确定</button></div></div>`;
+    $app.innerHTML=`<main class="phone scanner-shell">${detailHeader('设备扫码',back)}${body}</main>`;
+    startCamera();
+  }
+  async function startCamera(){
+    const modal=document.getElementById('permissionModal');
+    if(!navigator.mediaDevices?.getUserMedia){modal.classList.add('show');return;}
+    try{
+      scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}});const video=document.getElementById('scanner-video');video.srcObject=scanStream;await video.play();
+      if(!('BarcodeDetector' in window)){document.getElementById('permissionMessage').textContent='当前浏览器未提供二维码识别能力，请使用支持 BarcodeDetector 的移动浏览器。';modal.classList.add('show');return;}
+      const detector=new BarcodeDetector({formats:['qr_code']});
+      const loop=async()=>{if(!scanPaused&&video.readyState>=2){try{const codes=await detector.detect(video);if(codes[0])await processScan(codes[0].rawValue);}catch(_){}}scanFrame=requestAnimationFrame(loop);};loop();
+    }catch(_){modal.classList.add('show');}
+  }
+  function stopCamera(){if(scanFrame)cancelAnimationFrame(scanFrame);if(scanStream)scanStream.getTracks().forEach(track=>track.stop());scanFrame=0;scanStream=null;}
+  function applicationFailure(device,reason){if(!device)return'未查询到对应设备信息。';if(device.status!=='空闲')return`该设备当前为${device.status}状态，无法申请。`;if(reason==='检测'&&!device.enabled)return'该设备已禁用，无法申请用于检测。';return'';}
+  async function processScan(raw){
+    const context=scanContext();const id=Q?Q.parseEquipmentId(raw):'';if(!id){toast('未识别到有效设备信息，请重新扫码。');return;}
+    const device=devices.find(item=>item.id===id);if(!device){toast('未查询到对应设备信息。');return;}
+    if(Q&&Q.getScan(context.type,context.documentId,id)){toast('该设备已扫码，请勿重复扫描。');return;}
+    if(context.type==='application'){
+      const failure=applicationFailure(device,context.reason);if(failure){toast(failure);return;}
+      const record=getApplications().find(item=>item.no===context.documentId);
+      if(record){const ids=[...new Set([...(record.deviceIds||[]),id])];const shared=Q.read(Q.KEYS.applicationDocuments,[]);const index=shared.findIndex(item=>item.id===context.documentId);if(index>=0){shared[index].deviceIds=ids;shared[index].version=Date.now();Q.write(Q.KEYS.applicationDocuments,shared);}else{const local=load(applicationsKey,[]);const localIndex=local.findIndex(item=>item.no===context.documentId);if(localIndex>=0){local[localIndex].deviceIds=ids;save(applicationsKey,local);}}}else{save(selectedKey,[...new Set([...getSelectedIds(),id])]);}
+      try{Q.setScan('application',context.documentId,device,'吴文浩','APP摄像头');toast(`已扫码添加：${device.name}`);}catch(_){toast('扫码结果保存失败，请重试。');return;}updateScanCounter();return;
+    }
+    const order=returnOrders.find(item=>item.id===context.documentId);if(!order||!order.deviceIds.includes(id)){toast('该设备不属于当前归还单，请核对后重新扫码。');return;}
+    const drafts=Q.read(Q.KEYS.returnDrafts,{});const draft=drafts[order.id]||{id:order.id,devices:{}};if(draft.devices[id]?.condition==='丢失'){toast('该设备已标记丢失，请取消丢失后重新扫码。');return;}
+    try{Q.setScan('return',context.documentId,device,'吴文浩','APP摄像头');draft.devices[id]={...(draft.devices[id]||{}),condition:'正常',way:'立即归还'};drafts[order.id]=draft;Q.write(Q.KEYS.returnDrafts,drafts);}catch(_){toast('扫码结果保存失败，请重试。');return;}
+    updateScanCounter();showReturnScanSuccess(device);
+  }
+  function showReturnScanSuccess(device){scanPaused=true;const modal=document.getElementById('scanSuccess');modal.querySelector('#successDeviceId').textContent=device.id;modal.querySelector('#successDeviceName').textContent=device.name;modal.querySelector('#successPlacement').textContent=device.placement||'未设置';modal.classList.add('show');let remain=30;modal.querySelector('#successCountdown').textContent=remain;clearInterval(successTimer);successTimer=setInterval(()=>{remain--;modal.querySelector('#successCountdown').textContent=remain;if(remain<=0)closeReturnScanSuccess();},1000);}
+  function closeReturnScanSuccess(){clearInterval(successTimer);document.getElementById('scanSuccess')?.classList.remove('show');scanPaused=false;}
+  function simulateNextScan(){const context=scanContext();const candidate=scanScope(context).find(device=>!Q.getScan(context.type,context.documentId,device.id));if(!candidate){toast('当前范围内没有待扫码设备。');return;}processScan(Q.getCode(candidate).payload);}
+
   function returnCard(order) {
     const firstDevice = devices.find(d => order.deviceIds.includes(d.id));
     const href = order.status === '待处理' ? `./equipment-return-process.html?id=${order.id}` : `./equipment-return-process.html?id=${order.id}&readonly=1`;
@@ -180,8 +239,9 @@
     $app.innerHTML = shell(`<div class="content">${tabs}<div class="search-wrap" style="margin-bottom:13px">${icons.search()}<input id="return-search" class="control" placeholder="搜索归还单号/申请单号"></div><div id="return-list">${returnOrders.map(returnCard).join('')}</div></div>`, { title: '设备归还', back: './equipment-home.html' });
   }
 
-  function returnDeviceEditor(device, index, readonly) {
-    return `<div class="return-device" data-return-device="${index}" data-device-id="${device.id}"><span class="device-icon">${icons.device()}</span><div class="return-main"><h3>${device.name}<span>${device.id}</span></h3><div class="form-row"><label>设备情况</label><select class="control condition" ${readonly ? 'disabled' : ''}><option>正常</option><option>异常</option><option>丢失</option></select></div><div class="form-row"><label>处理方式</label><select class="control handling" ${readonly ? 'disabled' : ''}><option value="立即归还">立即归还</option><option value="再次借用">再次借用</option></select></div><div class="form-row"><label>备注说明</label><textarea class="control return-note" ${readonly ? 'readonly' : ''} placeholder="异常或丢失时必填"></textarea></div><div class="abnormal-note"></div></div></div>`;
+  function returnDeviceEditor(device, index, readonly, order) {
+    const draft=(Q?Q.read(Q.KEYS.returnDrafts,{}):{})[order.id]?.devices?.[device.id]||{};const scanned=Q&&Q.getScan('return',order.id,device.id);const condition=draft.condition||'正常';const lost=condition==='丢失';const locked=readonly||(!scanned&&!lost);
+    return `<div class="return-device" data-return-device="${index}" data-device-id="${device.id}" data-scanned="${scanned?'true':'false'}"><span class="device-icon">${icons.device()}</span><div class="return-main"><h3>${device.name}<span>${device.id}</span></h3><div class="scan-state-row"><span>扫码状态</span>${tag(scanned?'已扫码':'未扫码')}</div>${readonly?'':`<div class="return-scan-actions"><button class="btn small ${scanned?'disabled':''}" ${scanned?'disabled':''} data-go="./equipment-scan.html?type=return&document=${encodeURIComponent(order.id)}&reason=${encodeURIComponent(order.reason)}&back=${encodeURIComponent(`equipment-return-process.html?id=${order.id}`)}">${scanned?'已扫码':'扫码'}</button><button class="btn small danger-outline" data-mobile-mark-lost>${lost?'取消丢失':'标记丢失'}</button></div>`}<div class="form-row"><label>设备情况</label><select class="control condition" ${locked ? 'disabled' : ''}>${['正常','异常','丢失'].map(value=>`<option ${value===condition?'selected':''}>${value}</option>`).join('')}</select></div><div class="form-row"><label>处理方式</label><select class="control handling" ${locked ? 'disabled' : ''}><option value="立即归还" ${draft.way!=='再次借用'?'selected':''}>立即归还</option><option value="再次借用" ${draft.way==='再次借用'?'selected':''}>再次借用</option></select></div><div class="form-row"><label>备注说明</label><textarea class="control return-note" ${locked ? 'disabled' : ''} placeholder="异常或丢失时必填">${esc(draft.note||'')}</textarea></div><div class="abnormal-note"></div></div></div>`;
   }
   function specialFields(reason, readonly) {
     if (reason === '维修') return `<div id="special-result-section">${section('维修处理结果', `<div class="form-row"><label class="required">维修结果</label><select id="repair-result" class="control" ${readonly ? 'disabled' : ''}><option>维修完成</option><option>未修复</option></select></div><div class="form-row"><label class="required">维修说明</label><textarea id="repair-note" class="control" ${readonly ? 'readonly' : ''} placeholder="请输入维修说明"></textarea></div>`)}</div>`;
@@ -197,9 +257,10 @@
     const readonly = params.get('readonly') === '1' || order.status === '已完成';
     const orderInfo = `<div class="info-row"><span>归还单号</span><span>${order.id}</span></div><div class="info-row"><span>关联申请</span><span><a style="color:#1268f3" href="./equipment-application.html?readonly=1&application=${order.application}">${order.application}</a></span></div><div class="info-row"><span>归还人</span><span>${order.person}</span></div><div class="info-row"><span>归还日期</span><span>${order.date || '2026-08-31'}</span></div><div class="info-row"><span>归还状态</span><span>${tag(order.status)}</span></div>`;
     const original = `<div class="info-row"><span>申请事由</span><span>${order.reason}</span></div><div class="info-row"><span>关联任务</span><span>${order.task || '—'}</span></div><div class="info-row"><span>申请时间</span><span>${order.time}</span></div>`;
-    const deviceEditors = order.deviceIds.map((id, index) => returnDeviceEditor(devices.find(d => d.id === id), index, readonly)).join('');
-    const actions = readonly ? '' : '<div class="action-stack"><button class="btn primary" id="confirm-return">确认归还</button></div>';
-    $app.innerHTML = shell(`<div class="content">${section('归还单信息', orderInfo)}${section('原申请信息', original)}${section('设备处理明细', deviceEditors)}${specialFields(order.reason, readonly)}${readonly ? '' : reborrowSection()}${actions}</div>`, { title: readonly ? '归还详情' : '设备归还', back: './equipment-return.html' });
+    const deviceEditors = order.deviceIds.map((id, index) => returnDeviceEditor(devices.find(d => d.id === id), index, readonly, order)).join('');
+    const actions = readonly ? '' : '<div class="action-stack"><button class="btn" id="temp-save-return">暂存</button><button class="btn primary" id="confirm-return">提交归还</button></div>';
+    const draftVersion=(Q?Q.read(Q.KEYS.returnDrafts,{}):{})[order.id]?.version||0;
+    $app.innerHTML = shell(`<div class="content" data-return-version="${draftVersion}">${section('归还单信息', orderInfo)}${section('原申请信息', original)}${section('设备处理明细', deviceEditors)}${specialFields(order.reason, readonly)}${readonly ? '' : reborrowSection()}${actions}</div>`, { title: readonly ? '归还详情' : '设备归还', back: './equipment-return.html' });
     syncReborrow(); syncSpecialResultSection(order.reason);
   }
 
@@ -220,7 +281,8 @@
   function syncSpecialResultSection(reason=currentReturnReason()) {
     const sectionNode=document.getElementById('special-result-section'); if(!sectionNode)return;
     const conditions=[...document.querySelectorAll('.condition')];
-    sectionNode.hidden=['检定','维修'].includes(reason)&&conditions.some(select=>select.value!=='正常');
+    const waiting=[...document.querySelectorAll('[data-return-device]')].some(editor=>editor.dataset.scanned!=='true'||editor.querySelector('.condition').value!=='正常');
+    sectionNode.hidden=['检定','维修'].includes(reason)&&waiting;
   }
   function syncReborrow() {
     document.querySelectorAll('[data-return-device]').forEach(syncReturnDevice);
@@ -278,14 +340,34 @@
     });
   }
 
+  function saveMobileReturnDraft(showFeedback=true){
+    const order=currentReturnOrder();const all=Q.read(Q.KEYS.returnDrafts,{});const root=document.querySelector('[data-return-version]');const loaded=Number(root?.dataset.returnVersion||0);const latest=Number(all[order.id]?.version||0);if(latest>loaded){toast('单据数据已更新，请重新加载后处理。');return false;}const draft=all[order.id]||{id:order.id,devices:{}};
+    document.querySelectorAll('[data-return-device]').forEach(editor=>{const id=editor.dataset.deviceId;draft.devices[id]={condition:editor.querySelector('.condition').value,way:editor.querySelector('.handling').value,note:editor.querySelector('.return-note').value};});
+    draft.version=Date.now();all[order.id]=draft;try{Q.write(Q.KEYS.returnDrafts,all);if(root)root.dataset.returnVersion=String(draft.version);if(showFeedback)toast('归还信息已暂存，暂存不会改变设备台账与归还单状态。');return true;}catch(_){toast('扫码结果保存失败，请重试。');return false;}
+  }
+
+  function validateMobileReturn(){
+    const order=currentReturnOrder();const editors=[...document.querySelectorAll('[data-return-device]')];let incomplete=0;
+    for(const editor of editors){const id=editor.dataset.deviceId;const condition=editor.querySelector('.condition').value;const note=editor.querySelector('.return-note').value.trim();const scanned=Q.getScan('return',order.id,id);if(condition==='丢失'&&!note){toast('请填写设备丢失说明。');return false;}if(condition==='异常'&&!note){toast('请填写设备异常说明。');return false;}if(condition!=='丢失'&&!scanned)incomplete++;}
+    if(incomplete){toast(`当前归还单仍有${incomplete}台设备未完成归还处理，请完成设备扫码及归还信息填写后，再提交归还。`);return false;}
+    if(['检定','维修'].includes(order.reason)&&editors.some(editor=>editor.querySelector('.condition').value==='异常')){toast('当前设备情况异常，暂无法完成归还，请处理后再提交。');return false;}
+    return true;
+  }
+
   function bindEvents() {
     document.addEventListener('click', event => {
       const goNode = event.target.closest('[data-go]'); if (goNode) { event.preventDefault(); go(goNode.dataset.go); return; }
       const navPlaceholder = event.target.closest('a[href="#message"],a[href="#mine"]'); if (navPlaceholder) { event.preventDefault(); toast('该入口沿用现有 APP 页面，本原型不重复建设'); return; }
-      const remove = event.target.closest('[data-remove-device]'); if (remove) { const ids = getSelectedIds().filter(id => id !== remove.dataset.removeDevice); save(selectedKey, ids); renderApplication(); return; }
+      const remove = event.target.closest('[data-remove-device]'); if (remove) { const applicationId=remove.dataset.applicationId||NEW_APPLICATION_ID;Q.clearScan('application',applicationId,remove.dataset.removeDevice);const shared=Q.read(Q.KEYS.applicationDocuments,[]);const sharedIndex=shared.findIndex(item=>item.id===applicationId);if(sharedIndex>=0){shared[sharedIndex].deviceIds=(shared[sharedIndex].deviceIds||[]).filter(id=>id!==remove.dataset.removeDevice);shared[sharedIndex].version=Date.now();Q.write(Q.KEYS.applicationDocuments,shared);}else{const ids = getSelectedIds().filter(id => id !== remove.dataset.removeDevice); save(selectedKey, ids);}renderApplication(); return; }
       const returnTab = event.target.closest('[data-return-filter]'); if (returnTab) { document.querySelectorAll('[data-return-filter]').forEach(b => b.classList.remove('active')); returnTab.classList.add('active'); filterReturns(); return; }
       const applicationTab = event.target.closest('[data-application-filter]'); if (applicationTab) { document.querySelectorAll('[data-application-filter]').forEach(b => b.classList.remove('active')); applicationTab.classList.add('active'); filterApplications(); return; }
       if (event.target.closest('[data-new-application]')) { save(selectedKey, []); go('./equipment-application.html'); return; }
+      if(event.target.closest('[data-finish-scan]')){stopCamera();go(`./${scanContext().back}`);return;}
+      if(event.target.closest('[data-continue-scan]')){closeReturnScanSuccess();return;}
+      if(event.target.closest('[data-prototype-scan]')){simulateNextScan();return;}
+      if(event.target.closest('[data-close-permission]')){document.getElementById('permissionModal')?.classList.remove('show');return;}
+      const markLost=event.target.closest('[data-mobile-mark-lost]');if(markLost){const editor=markLost.closest('[data-return-device]');const condition=editor.querySelector('.condition');const lost=condition.value==='丢失';condition.disabled=false;condition.value=lost?'正常':'丢失';editor.querySelector('.handling').disabled=lost?editor.dataset.scanned!=='true':false;editor.querySelector('.return-note').disabled=false;syncReturnDevice(editor);markLost.textContent=lost?'标记丢失':'取消丢失';saveMobileReturnDraft(false);return;}
+      if(event.target.closest('#temp-save-return')){saveMobileReturnDraft(true);return;}
       if (event.target.closest('#confirm-devices')) { const button=event.target.closest('#confirm-devices');const ids = [...document.querySelectorAll('.select-device input:checked')].map(i => i.value); save(selectedKey, ids); go(`./equipment-application.html?reason=${encodeURIComponent(button.dataset.reason||'检测')}`); return; }
       if (event.target.closest('#submit-application')) {
         const reason = document.getElementById('reason').value; const start = document.getElementById('start-date').value; const end = document.getElementById('end-date').value; const ids = getSelectedIds();
@@ -293,15 +375,15 @@
         if (!start || !end || start > end) return toast('请填写正确的申请日期');
         if (!ids.length) return toast('请至少选择一台设备');
         const saved = load(applicationsKey, []);
-        const applicationNo = `SQ20260831${String(saved.length + 2).padStart(4, '0')}`;
-        saved.unshift({ no: applicationNo, applicant: '吴文浩', unit: '海康检测有限公司', reason, task: reason === '检测' ? document.getElementById('task').value : '', start, end, createdAt: '2026-08-31 16:21', status: '未开始', overdue: false, deviceIds: ids });
-        save(applicationsKey, saved); save(selectedKey, []);
+        const applicationNo = NEW_APPLICATION_ID;
+        const record={ no: applicationNo, applicant: '吴文浩', unit: '海康检测有限公司', reason, task: reason === '检测' ? document.getElementById('task').value : '', start, end, createdAt: '2026-12-09 16:21', status: '未开始', overdue: false, deviceIds: ids };
+        saved.unshift(record); save(applicationsKey, saved); const shared=Q.read(Q.KEYS.applicationDocuments,[]).filter(item=>item.id!==applicationNo);shared.unshift({id:applicationNo,applicant:record.applicant,company:record.unit,reason,task:record.task,start,end,created:record.createdAt,status:'未开始',overdue:'否',deviceIds:ids,version:Date.now()});Q.write(Q.KEYS.applicationDocuments,shared); save(selectedKey, []);
         toast(`设备申请 ${applicationNo} 提交成功`); setTimeout(() => go('./equipment-application-list.html'), 850); return;
       }
       if (event.target.closest('#confirm-return')) {
         const order=currentReturnOrder(); const editors=[...document.querySelectorAll('[data-return-device]')];
-        for(const editor of editors){const condition=editor.querySelector('.condition').value;const note=editor.querySelector('.return-note').value.trim();if(['异常','丢失'].includes(condition)&&!note)return toast(`${condition}设备必须填写备注说明`);}
-        if(['检定','维修'].includes(order.reason)&&editors.some(editor=>editor.querySelector('.condition').value==='异常')) return toast(`${order.reason}设备状态为异常时不能完成归还，请处理后再提交`);
+        if(!validateMobileReturn())return;
+        saveMobileReturnDraft(false);
         const allNormal=editors.every(editor=>editor.querySelector('.condition').value==='正常');
         if (allNormal && document.getElementById('repair-note') && !document.getElementById('repair-note').value.trim()) return toast('请填写维修说明');
         if (allNormal && document.getElementById('inspect-file') && !document.getElementById('inspect-file').files.length) return toast('请上传检定证书附件');
@@ -328,6 +410,7 @@
     });
   }
 
-  ({ home: renderHome, 'application-list': renderApplicationList, application: renderApplication, 'device-select': renderDeviceSelect, 'return-list': renderReturnList, 'return-process': renderReturnProcess, usage: renderUsage, history: renderHistory }[page] || renderHome)();
+  ({ home: renderHome, 'application-list': renderApplicationList, application: renderApplication, 'device-select': renderDeviceSelect, 'return-list': renderReturnList, 'return-process': renderReturnProcess, scan: renderScan, usage: renderUsage, history: renderHistory }[page] || renderHome)();
   bindEvents();
+  window.addEventListener('pagehide',stopCamera);
 })();

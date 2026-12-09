@@ -31,6 +31,7 @@
     certificateFile: `2026年度检定证书_${item.id}.pdf`,
     testingCompanyId: testingCompanies[index % testingCompanies.length].id,
     testingCompanyName: testingCompanies[index % testingCompanies.length].name,
+    placement: ['一楼设备室A区3号货架','一楼设备室B区1号货架','二楼计量室2号柜','维修暂存区1号架','外送检定暂存柜','材料室工具柜','报废设备暂存区','一楼设备室A区5号货架','未设置'][index],
     currentApplication: {
       '占用':'SQ202608280012',
       '检定':'SQ202608240006',

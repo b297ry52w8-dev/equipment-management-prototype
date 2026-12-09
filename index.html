@@ -1,14 +1,41 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="prototype-portal">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AI数智检测 - 设备台账</title>
+  <title>AI数智检测 - 设备管理原型入口</title>
   <link rel="stylesheet" href="css/global.css">
+  <link rel="stylesheet" href="css/portal.css">
+  <link rel="icon" href="data:,">
 </head>
-<body data-page="ledger" data-root=".">
-  <div id="app"></div>
-  <script src="js/mock-data.js"></script>
-  <script src="js/common.js"></script>
+<body class="prototype-portal-body">
+  <header class="top-header portal-header">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span class="brand-title">AI数智检测</span></div>
+    <span class="portal-header-title">设备管理</span>
+    <span class="portal-header-note">交互原型</span>
+  </header>
+  <main class="portal-main">
+    <section class="portal-panel" aria-labelledby="portal-title">
+      <div class="portal-intro">
+        <h1 id="portal-title">设备管理原型</h1>
+        <p>请选择要查看的端口，点击后将在新标签页打开。</p>
+      </div>
+      <div class="portal-entry">
+        <div class="portal-entry-copy">
+          <h2>PC 端</h2>
+          <p>设备台账、二维码标签、设备申请、设备归还及使用台账。</p>
+        </div>
+        <a class="btn btn-primary" id="pc-entry" href="./pc-equipment.html" target="_blank" rel="noopener">进入 PC 端</a>
+      </div>
+      <div class="portal-entry">
+        <div class="portal-entry-copy">
+          <h2>APP 端</h2>
+          <p>我的设备申请、扫码核验、设备归还及设备使用记录。</p>
+        </div>
+        <a class="btn btn-primary" id="app-entry" href="./app-equipment.html" target="_blank" rel="noopener">进入 APP 端</a>
+      </div>
+    </section>
+    <p class="portal-footer">AI数智检测系统 · 设备管理</p>
+  </main>
 </body>
 </html>

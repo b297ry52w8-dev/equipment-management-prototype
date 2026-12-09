@@ -41,6 +41,12 @@
     const addedHistory = JSON.parse(localStorage.getItem('equipmentLifecycleHistoryDemo') || '[]');
     if (Array.isArray(addedHistory)) addedHistory.slice().reverse().forEach(record => D.history.unshift(record));
   } catch (_) {}
+  try {
+    const placements = JSON.parse(localStorage.getItem('equipmentPlacementBindingsV3') || '{}');
+    D.equipment.forEach(device => { if (Object.prototype.hasOwnProperty.call(placements, device.id)) device.placement = placements[device.id]; });
+  } catch (_) {}
+  const Q = window.EquipmentQR;
+  if (Q) Q.ensureCodes(D.equipment);
   const page = document.body.dataset.page || 'ledger';
   const root = document.body.dataset.root || '..';
   const app = document.getElementById('app');
@@ -63,7 +69,7 @@
   const statusClass = {
     '空闲':'status-idle','占用':'status-occupied','维修':'status-repair','检定':'status-inspection','报废':'status-scrap','丢失':'status-lost',
     '启用':'status-enable','禁用':'status-disable','未开始':'status-notstarted','使用中':'status-running','已结束':'status-ended',
-    '待处理':'status-pending','已完成':'status-complete','正常':'status-normal','异常':'status-abnormal','是':'status-overdue','合格':'status-enable','不合格':'status-disable'
+    '待处理':'status-pending','已完成':'status-complete','正常':'status-normal','异常':'status-abnormal','是':'status-overdue','合格':'status-enable','不合格':'status-disable','已扫码':'status-scanned','未扫码':'status-unscanned'
   };
   const LEDGER_COLUMN_STORAGE = 'equipmentLedgerColumns';
   const ledgerColumns = [
@@ -86,6 +92,7 @@
     { key:'purchaseAmount', label:'购置金额', default:false },
     { key:'currentNo', label:'现有编号', default:false },
     { key:'testingCompanyName', label:'归属检测公司', default:false },
+    { key:'placement', label:'放置位置', default:false },
     { key:'period', label:'检定周期', default:false },
     { key:'trace', label:'溯源方式', default:false },
     { key:'checkDept', label:'检定部门', default:false },
@@ -158,7 +165,7 @@
         </aside>
         <div class="sidebar-toggle">☷</div>
         <main class="workspace">
-          <div class="tabbar"><span class="tab-collapse">≪</span><div class="tabs"><span class="tab">对上合同 <i class="tab-close">×</i></span><span class="tab">检测单位 <i class="tab-close">×</i></span>${tabs.map(key => `<a class="tab ${key === page ? 'current' : ''}" data-nav="${key}">${routes[key][0]} <i class="tab-close" data-close-tab="${key}">×</i></a>`).join('')}</div><div class="tab-tools"><span class="tab-tool">≫</span><span class="tab-tool">↻</span><span class="tab-tool">⋯</span></div></div>
+          <div class="tabbar"><button class="tab-collapse" type="button" data-nav="${listActive}" title="返回${routes[listActive][0]}" aria-label="返回${routes[listActive][0]}">≪</button><div class="tabs"><span class="tab">对上合同 <i class="tab-close">×</i></span><span class="tab">检测单位 <i class="tab-close">×</i></span>${tabs.map(key => `<a class="tab ${key === page ? 'current' : ''}" data-nav="${key}">${routes[key][0]} <i class="tab-close" data-close-tab="${key}">×</i></a>`).join('')}</div><div class="tab-tools"><span class="tab-tool">≫</span><span class="tab-tool">↻</span><span class="tab-tool">⋯</span></div></div>
           <div class="page-wrap">${content}<div class="footer-copy">© 2026 AI数智检测系统</div></div>
         </main>
       </div>`;
@@ -176,7 +183,8 @@
     if (key === 'period') return `${e.period || ''}${e.period ? '个月' : ''}`;
     if (key === 'purchaseAmount') return e.purchaseAmount ? `¥ ${e.purchaseAmount}` : '';
     if (key === 'invoice') return attachmentView(e.invoice);
-    if (key === 'actions') return `<div class="action-links"><button class="link-btn" data-nav-query="equipmentDetail" data-query-string="id=${encodeURIComponent(e.id)}">查看</button><button class="link-btn" data-nav-query="equipmentEdit" data-query-string="id=${encodeURIComponent(e.id)}">编辑</button><button class="link-btn link-danger" data-delete-row>删除</button><button class="link-btn ${e.status !== '空闲' && e.status !== '报废' ? 'link-disabled' : ''}" ${e.status !== '空闲' && e.status !== '报废' ? 'disabled' : ''} data-toast="${e.enabled === '启用' ? '设备已禁用' : '设备已启用'}">${e.enabled === '启用' ? '禁用' : '启用'}</button></div>`;
+    if (key === 'placement') return esc(e.placement && e.placement !== '未设置' ? e.placement : '');
+    if (key === 'actions') return `<div class="action-links"><button class="link-btn" data-nav-query="equipmentDetail" data-query-string="id=${encodeURIComponent(e.id)}">查看</button><button class="link-btn" data-nav-query="equipmentEdit" data-query-string="id=${encodeURIComponent(e.id)}">编辑</button><button class="link-btn" data-preview-qr="${esc(e.id)}">二维码</button><button class="link-btn link-danger" data-delete-row>删除</button><button class="link-btn ${e.status !== '空闲' && e.status !== '报废' ? 'link-disabled' : ''}" ${e.status !== '空闲' && e.status !== '报废' ? 'disabled' : ''} data-toast="${e.enabled === '启用' ? '设备已禁用' : '设备已启用'}">${e.enabled === '启用' ? '禁用' : '启用'}</button></div>`;
     return esc(e[key] || '');
   }
 
@@ -184,11 +192,19 @@
     return `<div class="modal-mask" id="columnSettingsModal"><div class="modal column-modal"><div class="modal-header"><span>列设置</span><span class="modal-close" data-close-column-modal>×</span></div><div class="modal-body"><div class="column-setting-note">勾选需要显示的字段，字段顺序由系统固定，不支持拖拽排序。</div><div class="column-checkbox-grid">${ledgerColumns.map(column=>`<label><input class="check ledger-column-check" type="checkbox" value="${column.key}" ${selected.includes(column.key)?'checked':''}>${column.label}</label>`).join('')}</div></div><div class="modal-footer"><button class="btn btn-primary" data-save-columns>确定</button><button class="btn" data-close-column-modal>取消</button><button class="btn" data-restore-columns>恢复默认</button></div></div></div>`;
   }
 
+  function qrPreviewModal() {
+    return `<div class="modal-mask" id="qrPreviewModal"><div class="modal qr-modal"><div class="modal-header"><span>设备二维码</span><span class="modal-close" data-close-qr>×</span></div><div class="modal-body"><div class="qr-label-preview" id="qrLabelPreview"></div><div class="qr-rule-note">下载文件为白底横向 PNG 标签（60 × 40mm，300dpi），右侧设备编号上方显示“浙江中能”，二维码保留扫码静区。</div></div><div class="modal-footer"><button class="btn btn-primary" data-download-qr>⇩ 下载二维码</button><button class="btn" data-close-qr>关闭</button></div></div></div>`;
+  }
+
+  function messageModal(id, title, message, buttons='<button class="btn btn-primary" data-close-message>确定</button>') {
+    return `<div class="modal-mask" id="${id}"><div class="modal message-modal"><div class="modal-header"><span>${title}</span><span class="modal-close" data-close-message>×</span></div><div class="modal-body"><div class="modal-message-icon">i</div><div class="modal-message-text">${message}</div></div><div class="modal-footer">${buttons}</div></div></div>`;
+  }
+
   function renderLedger() {
     const selected = getLedgerColumns();
     const visible = ledgerColumns.filter(column => selected.includes(column.key));
     const defaultSorted = D.equipment.slice().sort((a,b) => (b.status === '丢失') - (a.status === '丢失') || String(b.created).localeCompare(String(a.created)));
-    const rows = defaultSorted.map(e => `<tr class="${e.status === '丢失' ? 'lost-equipment-row' : ''}" data-filter-id="${e.id}" data-filter-name="${e.name}" data-filter-status="${e.status}" data-filter-dept="${e.dept}" data-filter-enabled="${e.enabled}"><td><input class="check row-check" type="checkbox"></td>${visible.map(column=>`<td data-column="${column.key}">${ledgerCell(e,column.key)}</td>`).join('')}</tr>`).join('');
+    const rows = defaultSorted.map(e => `<tr class="${e.status === '丢失' ? 'lost-equipment-row' : ''}" data-equipment-id="${e.id}" data-filter-id="${e.id}" data-filter-name="${e.name}" data-filter-status="${e.status}" data-filter-dept="${e.dept}" data-filter-enabled="${e.enabled}"><td><input class="check row-check" type="checkbox"></td>${visible.map(column=>`<td data-column="${column.key}">${ledgerCell(e,column.key)}</td>`).join('')}</tr>`).join('');
     return `<section class="panel search-panel"><div class="search-grid ledger-search-grid">
       <div class="field-inline"><label>设备编号</label><input class="control" data-filter="id" placeholder="请输入设备编号"></div>
       <div class="field-inline"><label>设备名称</label><input class="control" data-filter="name" placeholder="请输入设备名称"></div>
@@ -197,8 +213,8 @@
       <div class="field-inline"><label>启用状态</label><select class="control" data-filter="enabled"><option value="">请选择启用状态</option>${['启用','禁用'].map(x=>option(x)).join('')}</select></div>
       <div class="field-inline"><label>设备创建时间</label><div class="date-pair"><input class="control" type="date"><span>～</span><input class="control" type="date"></div></div>
       <div class="search-actions"><button class="btn btn-primary" data-query>⌕ 查询</button><button class="btn" data-reset>↻ 重置</button></div>
-    </div><div class="divider"></div><div class="toolbar"><button class="btn btn-primary" data-nav="equipmentAdd">⊕ 新增设备</button><button class="btn" data-toast="已打开设备导入窗口">⇧ 导入</button><button class="btn" data-toast="已按当前条件导出设备台账">⇧ 导出</button><button class="btn btn-danger" data-delete-selected>♲ 删除</button><button class="btn" data-open-column-modal>☷ 列设置</button></div></section>
-    <section class="table-panel"><div class="table-scroll"><table class="data-table ledger-table dynamic-ledger"><thead><tr><th><input class="check" type="checkbox" data-toggle-all></th>${visible.map(column=>`<th data-column="${column.key}">${column.label}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div></section>${pagination(D.equipment.length)}${columnSettingsModal(selected)}`;
+    </div><div class="divider"></div><div class="toolbar"><button class="btn btn-primary" data-nav="equipmentAdd">⊕ 新增设备</button><button class="btn" data-toast="已打开设备导入窗口；导入成功后将为每台设备自动生成唯一二维码">⇧ 导入</button><button class="btn" data-toast="已按当前条件导出设备台账">⇧ 导出</button><button class="btn" data-batch-qr>⇩ 批量下载二维码</button><button class="btn btn-danger" data-delete-selected>♲ 删除</button><button class="btn" data-open-column-modal>☷ 列设置</button></div></section>
+    <section class="table-panel"><div class="table-scroll"><table class="data-table ledger-table dynamic-ledger"><thead><tr><th><input class="check" type="checkbox" data-toggle-all></th>${visible.map(column=>`<th data-column="${column.key}">${column.label}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div></section>${pagination(D.equipment.length)}${columnSettingsModal(selected)}${qrPreviewModal()}`;
   }
 
   function inspectionRecordsTable(records) {
@@ -217,6 +233,7 @@
     const editing = mode !== 'add';
     const e = editing ? routeEquipment() : {id:'DE20260829019',status:'空闲',enabled:'启用',period:'12',trace:'检定',inspectionResult:'合格'};
     const lockedBaseAssets = mode === 'edit';
+    const canEditPlacement = localStorage.getItem('equipmentPlacementEditPermission') !== 'false';
     const input = (value='', placeholder='', ro=false, id='') => `<input class="control" ${id?`id="${id}"`:''} value="${esc(value)}" placeholder="${esc(placeholder)}" ${readonly || ro ? 'readonly' : ''}>`;
     const field = (label, control, required=false) => `<div class="form-field"><label class="${required?'required':''}">${label}</label>${control}</div>`;
     const invoiceControl = mode === 'add' ? uploadControl('purchaseInvoice','上传发票') : attachmentView(e.invoice);
@@ -233,11 +250,12 @@
       ${field('检定证书附件',`<span class="inspection-upload">${uploadControl('inspectionCertificate','选择文件')}<span class="field-help">仅允许上传1个检定证书附件</span></span>`,true)}
     </div>`;
     const historyInspectionFields = `<div class="inspection-subhead"><strong>历史检定明细</strong><span>检定申请完成归还后自动新增一行，不覆盖原记录</span></div>${inspectionRecordsTable(e.inspectionRecords || [])}`;
+    const qrPanel = mode === 'detail' ? `<aside class="equipment-qr-panel"><div class="equipment-qr-title">设备二维码</div><div class="detail-qr-square" id="detailQrSquare"></div><button class="link-btn qr-download-link" data-download-detail-qr="${esc(e.id)}">⇩ 下载二维码</button></aside>` : '';
     return `<div class="form-page" data-equipment-id="${esc(e.id)}">
-      <section class="form-section"><div class="section-title">基础信息</div><div class="form-grid">
+      <section class="form-section"><div class="section-title">基础信息</div><div class="equipment-base-layout"><div class="form-grid">
         ${field('设备编号',input(e.id,'系统自动生成',true,'equipmentId'),true)}${field('设备名称',input(e.name,'请输入设备名称',lockedBaseAssets,'equipmentName'),true)}${field('规格型号',input(e.model,'请输入规格型号',lockedBaseAssets,'equipmentModel'),true)}
-        ${field('技术参数',input(e.tech,'请输入技术参数',lockedBaseAssets,'equipmentTech'))}${field('生产厂家',input(e.maker,'请输入生产厂家',lockedBaseAssets,'equipmentMaker'))}${field('出厂编号',input(e.factoryNo,'请输入出厂编号',lockedBaseAssets,'equipmentFactoryNo'))}${field('现有编号',input(e.currentNo,'请输入现有编号',lockedBaseAssets,'equipmentCurrentNo'))}${field('归属检测公司',companyControl)}
-      </div>${mode==='edit'?'<div class="locked-section-note">设备完成首次建档后，基础信息不可修改。</div>':''}</section>
+        ${field('技术参数',input(e.tech,'请输入技术参数',lockedBaseAssets,'equipmentTech'))}${field('生产厂家',input(e.maker,'请输入生产厂家',lockedBaseAssets,'equipmentMaker'))}${field('出厂编号',input(e.factoryNo,'请输入出厂编号',lockedBaseAssets,'equipmentFactoryNo'))}${field('现有编号',input(e.currentNo,'请输入现有编号',lockedBaseAssets,'equipmentCurrentNo'))}${field('归属检测公司',companyControl)}${field('放置位置',input(e.placement && e.placement!=='未设置'?e.placement:(readonly?'未设置':''),'请输入设备放置位置',mode==='edit'&&!canEditPlacement,'equipmentPlacement'))}
+      </div>${qrPanel}</div>${mode==='edit'?'<div class="locked-section-note">设备编号、设备名称及其他基础信息不可修改；仅具有放置位置编辑权限的人员可更新放置位置，位置修改不更换二维码。</div>':''}</section>
       <section class="form-section"><div class="section-title">资产信息</div><div class="form-grid">
         ${field('归属部门',`<select class="control" id="equipmentDept" ${editing?'disabled':''}><option>${e.dept||'请选择归属部门'}</option>${['钢结构','市政桥梁','地基','材料'].filter(x=>x!==e.dept).map(x=>option(x)).join('')}</select>`,true)}${field('购置时间',`<input class="control" id="equipmentPurchaseDate" type="date" value="${e.purchaseDate||''}" ${editing?'disabled':''}>`)}${field('购置金额',input(e.purchaseAmount,'请输入购置金额',lockedBaseAssets,'equipmentPurchaseAmount'))}${field('采购发票',invoiceControl)}
       </div>${mode==='add'?'<div class="attachment-rule">每台设备仅允许上传1个采购发票；保存后不可替换、删除或重新上传。</div>':mode==='edit'?'<div class="locked-section-note">设备完成首次建档后，资产信息及采购发票不可修改。</div>':''}</section>
@@ -253,16 +271,21 @@
   }
 
   function renderApplications() {
-    const rows = D.applications.map(a => `<tr data-filter-task="${a.task}" data-filter-applicant="${a.applicant}" data-filter-status="${a.status}" data-filter-reason="${a.reason}">
-      <td><input class="check row-check" type="checkbox"></td><td>${a.id}</td><td>${a.applicant}</td><td>${a.company}</td><td>${reasonTag(a.reason)}</td><td>${a.task}</td><td><span class="count-tip">${a.count} 台 ⓘ<span class="tooltip">${selectedTooltip(a.devices)}</span></span></td><td>${a.start}</td><td>${a.end}</td><td>${a.created}</td><td>${tag(a.status)}</td><td>${a.overdue==='是'?tag('是'):'否'}</td><td><div class="action-links"><button class="link-btn" data-nav="applicationDetail">查看</button>${a.status==='未开始'?'<button class="link-btn link-danger" data-delete-row>删除</button>':''}</div></td></tr>`).join('');
+    const saved = Q ? Q.read(Q.KEYS.applicationDocuments, []) : [];
+    const savedRows = saved.map(item => ({ ...item, devices:(item.deviceIds||[]).map(id=>D.equipment.find(device=>device.id===id)).filter(Boolean), count:(item.deviceIds||[]).length }));
+    const applications = [...savedRows, ...D.applications.filter(item=>!savedRows.some(savedItem=>savedItem.id===item.id))];
+    const rows = applications.map(a => `<tr data-filter-task="${a.task}" data-filter-applicant="${a.applicant}" data-filter-status="${a.status}" data-filter-reason="${a.reason}">
+      <td><input class="check row-check" type="checkbox"></td><td>${a.id}</td><td>${a.applicant}</td><td>${a.company}</td><td>${reasonTag(a.reason)}</td><td>${a.task}</td><td><span class="count-tip">${a.count} 台 ⓘ<span class="tooltip">${selectedTooltip(a.devices)}</span></span></td><td>${a.start}</td><td>${a.end}</td><td>${a.created}</td><td>${tag(a.status)}</td><td>${a.overdue==='是'?tag('是'):'否'}</td><td><div class="action-links"><button class="link-btn" data-nav-query="applicationDetail" data-query-string="id=${encodeURIComponent(a.id)}">查看</button>${a.status==='未开始'?`<button class="link-btn" data-audit-application="${esc(a.id)}" data-application-reason="${esc(a.reason)}" data-device-ids="${a.devices.map(device=>device.id).join(',')}">发起审核</button><button class="link-btn link-danger" data-delete-row>删除</button>`:''}</div></td></tr>`).join('');
     return `<section class="panel search-panel"><div class="search-grid">
       <div class="field-inline"><label>检测任务编号</label><input class="control" data-filter="task" placeholder="请输入检测任务编号"></div><div class="field-inline"><label>创建时间</label><div class="date-pair"><input class="control" type="date"><span>～</span><input class="control" type="date"></div></div><div class="field-inline"><label>申请人</label><input class="control" data-filter="applicant" placeholder="请输入申请人"></div>
       <div class="field-inline"><label>申请状态</label><select class="control" data-filter="status"><option value="">请选择申请状态</option>${['未开始','使用中','已结束'].map(x=>option(x)).join('')}</select></div><div class="field-inline"><label>申请事由</label><select class="control" data-filter="reason"><option value="">请选择申请事由</option>${['检测','检定','维修'].map(x=>option(x)).join('')}</select></div><div class="search-actions"><button class="btn btn-primary" data-query>⌕ 查询</button><button class="btn" data-reset>↻ 重置</button></div>
     </div><div class="divider"></div><div class="toolbar"><button class="btn btn-primary" data-nav="applicationAdd">⊕ 新增</button><button class="btn" data-toast="已按当前条件导出设备申请">⇧ 导出</button><button class="btn btn-danger" data-delete-selected>♲ 删除</button></div></section>
-    <section class="table-panel"><div class="table-scroll"><table class="data-table application-table"><thead><tr><th><input class="check" type="checkbox" data-toggle-all></th>${['申请编号','申请人','申请人所属单位','申请事由','关联任务','申请设备数量','申请开始日期','申请结束日期','创建时间','申请状态','已逾期','操作'].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div></section>${pagination(D.applications.length)}`;
+    <section class="table-panel"><div class="table-scroll"><table class="data-table application-table"><thead><tr><th><input class="check" type="checkbox" data-toggle-all></th>${['申请编号','申请人','申请人所属单位','申请事由','关联任务','申请设备数量','申请开始日期','申请结束日期','创建时间','申请状态','已逾期','操作'].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div></section>${pagination(applications.length)}${messageModal('validationModal','发起审核校验','<span id="validationMessage"></span>')}`;
   }
 
   let selectedDevices = [];
+  const NEW_APPLICATION_ID = 'SQ202612090001';
+  function currentApplicationId() { return (document.querySelector('[data-application-id]') || {}).dataset?.applicationId || params.get('id') || NEW_APPLICATION_ID; }
   function taskOptions(selected) { return D.tasks.filter(t=>t.status==='待检测').map(t=>option(`${t.id}｜${t.site}`,selected)).join(''); }
   function currentApplicationReason() { return (document.getElementById('applicationReason') || {}).value || '检测'; }
   function isSelectableForReason(device, reason=currentApplicationReason()) {
@@ -275,23 +298,28 @@
       : `${reason}申请可选择当前“空闲”的设备（启用或禁用均可）；与申请日期无关。`;
   }
   function selectedDeviceRows(readonly) {
-    if (!selectedDevices.length) return `<tr><td colspan="8" class="empty-row">暂无关联设备，请点击“选择设备”添加符合${currentApplicationReason()}申请规则的设备</td></tr>`;
-    return selectedDevices.map(e=>`<tr><td>${e.id}</td><td>${e.name}</td><td>${e.model}</td><td>${e.dept}</td><td>${e.checkDate}</td><td>${e.valid}</td><td>${tag(e.status)}</td><td>${readonly?'-':`<button class="link-btn link-danger" data-remove-device="${e.id}">移除</button>`}</td></tr>`).join('');
+    if (!selectedDevices.length) return `<tr><td colspan="9" class="empty-row">暂无关联设备，请点击“选择设备”添加符合${currentApplicationReason()}申请规则的设备</td></tr>`;
+    const documentId = currentApplicationId();
+    return selectedDevices.map(e=>{const scanned=Q&&Q.getScan('application',documentId,e.id);return `<tr><td>${e.id}</td><td>${e.name}</td><td>${e.model}</td><td>${e.dept}</td><td>${e.checkDate}</td><td>${e.valid}</td><td>${tag(scanned?'已扫码':'未扫码')}</td><td>${tag(e.status)}</td><td><button class="link-btn ${scanned?'link-disabled':''}" ${scanned?'disabled':''} data-application-scan="${e.id}">扫码</button>${readonly?'':`<button class="link-btn link-danger" data-remove-device="${e.id}">移除</button>`}</td></tr>`;}).join('');
   }
   function applicationForm(readonly) {
-    selectedDevices = readonly ? D.applications[0].devices.slice() : [];
-    return `<div class="form-page">
+    const requestedId = params.get('id');
+    const stored = Q ? Q.read(Q.KEYS.applicationDocuments, []).find(item=>item.id===requestedId) : null;
+    const source = stored || D.applications.find(item=>item.id===requestedId) || D.applications[0];
+    selectedDevices = readonly ? (stored?(stored.deviceIds||[]).map(id=>D.equipment.find(device=>device.id===id)).filter(Boolean):source.devices.slice()) : [];
+    const applicationId = readonly ? source.id : NEW_APPLICATION_ID;
+    return `<div class="form-page" data-application-id="${esc(applicationId)}" data-application-saved="${readonly?'true':'false'}">
       <section class="form-section"><div class="section-title">申请信息</div><div class="form-grid">
-        <div class="form-field"><label>申请编号</label><input class="control" value="SQ202608280012" readonly></div><div class="form-field"><label>申请人</label><input class="control" value="张伟" readonly></div><div class="form-field"><label>申请人所属单位</label><input class="control" value="海康检测有限公司" readonly></div>
-        <div class="form-field"><label>创建时间</label><input class="control" value="2026-08-29 09:15" readonly></div><div class="form-field"><label class="required">申请事由</label><select class="control" id="applicationReason" ${readonly?'disabled':''}>${['检测','检定','维修'].map(x=>option(x,'检测')).join('')}</select></div>${readonly?`<div class="form-field"><label>申请状态</label><div class="readonly-text">${tag('使用中')}</div></div><div class="form-field"><label>是否逾期</label><div class="readonly-text">否</div></div>`:''}
+        <div class="form-field"><label>申请编号</label><input class="control" value="${esc(applicationId)}" readonly></div><div class="form-field"><label>申请人</label><input class="control" value="吴文浩" readonly></div><div class="form-field"><label>申请人所属单位</label><input class="control" value="海康检测有限公司" readonly></div>
+        <div class="form-field"><label>创建时间</label><input class="control" value="${esc(source.created||'2026-12-09 09:30')}" readonly></div><div class="form-field"><label class="required">申请事由</label><select class="control" id="applicationReason" ${readonly?'disabled':''}>${['检测','检定','维修'].map(x=>option(x,readonly?source.reason:'检测')).join('')}</select></div>${readonly?`<div class="form-field"><label>申请状态</label><div class="readonly-text">${tag(source.status||'未开始')}</div></div><div class="form-field"><label>是否逾期</label><div class="readonly-text">${source.overdue||'否'}</div></div>`:''}
       </div></section>
       <section class="form-section"><div class="section-title">任务与时间</div><div class="form-grid">
-        <div class="form-field"><label class="required" id="taskLabel">关联任务</label><select class="control" id="applicationTask" ${readonly?'disabled':''}><option value="">请选择待检测任务</option>${taskOptions(readonly?'RW20260828001｜武汉站':'')}</select></div>
-        <div class="form-field"><label class="required">申请开始日期</label><input class="control" id="applicationStart" type="date" min="2026-08-29" value="${readonly?'2026-08-29':''}" ${readonly?'disabled':''}></div><div class="form-field"><label class="required">申请结束日期</label><input class="control" id="applicationEnd" type="date" min="2026-08-29" value="${readonly?'2026-08-31':''}" ${readonly?'disabled':''}></div>
+        <div class="form-field"><label class="required" id="taskLabel">关联任务</label><select class="control" id="applicationTask" ${readonly?'disabled':''}><option value="">请选择待检测任务</option>${taskOptions(readonly&&source.task!=='-'?source.task:'')}</select></div>
+        <div class="form-field"><label class="required">申请开始日期</label><input class="control" id="applicationStart" type="date" min="2026-08-29" value="${readonly?source.start:''}" ${readonly?'disabled':''}></div><div class="form-field"><label class="required">申请结束日期</label><input class="control" id="applicationEnd" type="date" min="2026-08-29" value="${readonly?source.end:''}" ${readonly?'disabled':''}></div>
       </div>${readonly?'':`<div class="info-note"><b>i</b>申请日期仅用于记录计划时间、时长提醒和逾期判断；设备可选范围与日期无关。</div>`}</section>
-      <section class="form-section"><div class="section-head"><div class="section-title">关联设备</div>${readonly?'':`<button class="btn btn-primary" id="chooseDeviceBtn" data-open-device-modal>选择设备</button>`}</div><div class="table-scroll"><table class="data-table selected-table"><thead><tr>${['设备编号','设备名称','规格型号','归属部门','最近检定日期','有效期','当前状态','操作'].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody id="selectedDeviceBody">${selectedDeviceRows(readonly)}</tbody></table></div></section>
-      <div class="form-actions">${readonly?`<button class="btn btn-primary" data-nav="applications">返回</button>`:`<button class="btn btn-primary" data-save-go="applications">提交申请</button><button class="btn" data-toast="草稿仅作界面演示，未写入业务数据">保存草稿</button><button class="btn" data-nav="applications">取消</button>`}</div>
-    </div>${readonly?'':deviceModal()}`;
+      <section class="form-section"><div class="section-head"><div class="section-title">关联设备</div><div class="section-actions"><button class="btn" data-refresh-scans="application">↻ 刷新扫码状态</button>${readonly?'':`<button class="btn btn-primary" id="chooseDeviceBtn" data-open-device-modal>选择设备</button>`}</div></div><div class="table-scroll"><table class="data-table selected-table"><thead><tr>${['设备编号','设备名称','规格型号','归属部门','最近检定日期','有效期','扫码状态','当前状态','操作'].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody id="selectedDeviceBody">${selectedDeviceRows(readonly)}</tbody></table></div></section>
+      <div class="form-actions">${readonly?`<button class="btn btn-primary" data-nav="applications">返回</button>`:`<button class="btn btn-primary" data-save-application>提交申请</button><button class="btn" data-nav="applications">取消</button>`}</div>
+    </div>${readonly?'':deviceModal()}${messageModal('scanHintModal','扫码提示','<span id="scanHintMessage"></span>','<button class="btn btn-primary" data-close-message>确定</button><button class="btn" data-close-message>关闭</button>')}`;
   }
 
   function deviceModal() {
@@ -316,14 +344,16 @@
     const reason = reasonParam();
     const r = D.returns.find(x=>x.reason===reason) || D.returns[0];
     const devices = r.devices;
+    const drafts = Q ? Q.read(Q.KEYS.returnDrafts, {}) : {};
+    const draft = drafts[r.id] || { devices:{} };
     const conditionFor = index => readonly && reason === '检测' && index === 1 ? '丢失' : '正常';
-    return `<div class="form-page">
+    return `<div class="form-page" data-return-version="${draft.version||0}">
       <section class="form-section"><div class="section-title">归还单信息</div><div class="form-grid"><div class="form-field"><label>设备归还单号</label><input class="control" value="${r.id}" readonly></div><div class="form-field"><label>关联申请编号</label><button class="readonly-text link-btn" data-nav="applicationDetail">${r.app}</button></div><div class="form-field"><label>归还人</label><input class="control" value="${r.person}" readonly></div><div class="form-field"><label>归还日期</label><input class="control" type="date" value="2026-08-28" readonly></div><div class="form-field"><label>归还状态</label><div class="readonly-text">${tag(readonly?'已完成':'待处理')}</div></div></div></section>
       <section class="form-section"><div class="section-title">原申请信息</div><div class="form-grid"><div class="form-field"><label>申请事由</label><div class="readonly-text">${reasonTag(reason)}</div></div><div class="form-field"><label>关联任务</label><input class="control" value="${reason==='检测'?'RW20260828001｜武汉站':'-'}" readonly></div><div class="form-field"><label>申请开始日期</label><input class="control" value="${r.start}" readonly></div><div class="form-field"><label>申请结束日期</label><input class="control" value="${r.end}" readonly></div></div></section>
-      <section class="form-section"><div class="section-title">设备处理明细</div><div class="table-scroll"><table class="data-table process-table"><thead><tr>${['设备编号','设备名称','规格型号','设备情况','处理方式','备注说明','处理结果 / 补充信息'].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${devices.map((e,i)=>{const condition=conditionFor(i);return `<tr data-return-device="${e.id}"><td>${e.id}</td><td>${e.name}</td><td>${e.model}</td><td>${readonly?tag(condition):`<select class="control device-condition" data-index="${i}"><option>正常</option><option>异常</option><option>丢失</option></select>`}</td><td>${readonly?(i===0?'再次借用':'立即归还'):`<select class="control handle-way" data-index="${i}"><option>立即归还</option><option>再次借用</option></select>`}</td><td>${readonly?(condition==='丢失'?'现场清点未发现设备，已提交丢失说明':'设备外观及功能正常'):`<input class="control return-note" data-index="${i}" placeholder="异常或丢失时必填"><div class="condition-message" data-condition-message="${i}">正常时可选填</div>`}</td><td>${readonly?(condition==='丢失'?'已登记丢失，设备禁用':'设备处理完成'):`<input class="control return-result" data-index="${i}" placeholder="请输入处理结果或补充信息">`}</td></tr>${reason==='检测'||condition!=='正常'?'':`<tr class="reason-detail" data-index="${i}"><td colspan="7">${reasonSpecificCell(reason,readonly,i)}</td></tr>`}`;}).join('')}</tbody></table></div></section>
+      <section class="form-section"><div class="section-head"><div class="section-title">设备处理明细</div>${readonly?'':`<button class="btn" data-refresh-scans="return">↻ 刷新扫码状态</button>`}</div><div class="table-scroll"><table class="data-table process-table"><thead><tr>${['设备编号','设备名称','规格型号','扫码状态','设备情况','处理方式','备注说明','处理结果 / 补充信息','操作'].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${devices.map((e,i)=>{const saved=draft.devices&&draft.devices[e.id]||{};const scanned=Q&&Q.getScan('return',r.id,e.id);const condition=readonly?conditionFor(i):(saved.condition||'正常');const lost=condition==='丢失';const disabled=!scanned&&!lost;return `<tr data-return-device="${e.id}" data-scanned="${scanned?'true':'false'}"><td>${e.id}</td><td>${e.name}</td><td>${e.model}</td><td class="return-scan-cell">${tag(scanned?'已扫码':'未扫码')}</td><td>${readonly?tag(condition):`<select class="control device-condition" data-index="${i}" ${disabled?'disabled':''}>${['正常','异常','丢失'].map(value=>option(value,condition)).join('')}</select>`}</td><td>${readonly?(i===0?'再次借用':'立即归还'):`<select class="control handle-way" data-index="${i}" ${disabled?'disabled':''}>${['立即归还','再次借用'].map(value=>option(value,saved.way||'立即归还')).join('')}</select>`}</td><td>${readonly?(condition==='丢失'?'现场清点未发现设备，已提交丢失说明':'设备外观及功能正常'):`<input class="control return-note" data-index="${i}" value="${esc(saved.note||'')}" placeholder="异常或丢失时必填" ${disabled?'disabled':''}><div class="condition-message" data-condition-message="${i}">${lost?'丢失说明必填；设备将登记为丢失并禁用':scanned?'正常时可选填':'请先扫码，或标记设备丢失'}</div>`}</td><td>${readonly?(condition==='丢失'?'已登记丢失，设备禁用':'设备处理完成'):`<input class="control return-result" data-index="${i}" value="${esc(saved.result||'')}" placeholder="请输入处理结果或补充信息" ${disabled?'disabled':''}>`}</td><td>${readonly?'-':`<button class="link-btn ${scanned?'link-disabled':''}" ${scanned?'disabled':''} data-return-scan="${e.id}">扫码</button>${lost?`<button class="link-btn" data-cancel-lost="${e.id}" data-index="${i}">取消丢失</button>`:`<button class="link-btn link-danger" data-mark-lost="${e.id}" data-index="${i}">标记丢失</button>`}`}</td></tr>${reason==='检测'?'':`<tr class="reason-detail" data-index="${i}" style="display:${condition==='正常'&&scanned?'':'none'}"><td colspan="9">${reasonSpecificCell(reason,readonly,i)}</td></tr>`}`;}).join('')}</tbody></table></div></section>
       <section class="form-section" id="reborrowSection" style="display:${readonly?'block':'none'}"><div class="section-title">再次借用信息</div><div class="form-grid"><div class="form-field"><label class="required">新申请事由</label><select class="control" id="reborrowReason" ${readonly?'disabled':''}>${['检测','检定','维修'].map(x=>option(x,'检测')).join('')}</select></div><div class="form-field"><label class="required">新关联任务</label><select class="control" id="reborrowTask" ${readonly?'disabled':''}>${taskOptions('RW20260828002｜汉口站')}</select></div><div class="form-field"><label class="required">新申请开始日期</label><input class="control" type="date" value="2026-08-28" ${readonly?'disabled':''}></div><div class="form-field"><label class="required">新申请结束日期</label><input class="control" type="date" value="2026-08-31" ${readonly?'disabled':''}></div>${readonly?'<div class="form-field"><label>新申请编号</label><button class="readonly-text link-btn" data-nav="applicationDetail">SQ202608280019</button></div>':''}</div></section>
-      <div class="form-actions">${readonly?`<button class="btn btn-primary" data-nav="returns">返回</button>`:`<button class="btn btn-primary" data-save-go="returns">确认提交</button><button class="btn" data-nav="returns">取消</button>`}</div>
-    </div>`;
+      <div class="form-actions">${readonly?`<button class="btn btn-primary" data-nav="returns">返回</button>`:`<button class="btn" data-temp-save-return>暂存</button><button class="btn btn-primary" data-submit-return>提交归还</button><button class="btn" data-nav="returns">取消</button>`}</div>
+    </div>${messageModal('returnScanHintModal','扫码提示','当前PC端暂不支持直接扫码，请暂存当前归还单，并通过APP端打开对应归还单完成设备扫码。','<button class="btn btn-primary" data-close-message>确定</button><button class="btn" data-close-message>关闭</button>')}${messageModal('returnValidationModal','提交归还校验','<span id="returnValidationMessage"></span>')}`;
   }
 
   function syncReturnDeviceState(index, notify=true) {
@@ -336,7 +366,8 @@
     const message = document.querySelector(`[data-condition-message="${index}"]`);
     if (exceptional) way.value='立即归还';
     Array.from(way.options).forEach(item=>{ if(item.value==='再次借用') item.disabled=exceptional; });
-    if (detail) detail.style.display = condition.value === '正常' ? '' : 'none';
+    const scanned = condition.closest('[data-return-device]')?.dataset.scanned === 'true';
+    if (detail) detail.style.display = condition.value === '正常' && scanned ? '' : 'none';
     if (message) {
       message.classList.toggle('danger',exceptional);
       if (condition.value === '正常') message.textContent='正常时可选填';
@@ -380,16 +411,65 @@
     return {lost:addedReminder,abnormal:addedAbnormalReminder};
   }
 
+  function collectReturnDraft() {
+    const r = D.returns.find(item=>item.reason===reasonParam()) || D.returns[0];
+    const devices = {};
+    document.querySelectorAll('[data-return-device]').forEach(row=>{
+      const id=row.dataset.returnDevice; const index=(row.querySelector('.device-condition')||{}).dataset?.index;
+      devices[id]={
+        condition:(row.querySelector('.device-condition')||{}).value||'正常',
+        way:(row.querySelector('.handle-way')||{}).value||'立即归还',
+        note:(row.querySelector('.return-note')||{}).value||'',
+        result:(row.querySelector('.return-result')||{}).value||'',
+        index
+      };
+    });
+    return { id:r.id, version:Date.now(), devices };
+  }
+  function tempSaveReturn(showFeedback=true) {
+    if (!Q) return;
+    const all = Q.read(Q.KEYS.returnDrafts, {}); const draft=collectReturnDraft(); const pageNode=document.querySelector('[data-return-version]');const loaded=Number(pageNode?.dataset.returnVersion||0);const latest=Number(all[draft.id]?.version||0);if(latest>loaded){toast('单据数据已更新，请重新加载后处理。');return false;}all[draft.id]=draft; Q.write(Q.KEYS.returnDrafts,all);if(pageNode)pageNode.dataset.returnVersion=String(draft.version);
+    if (showFeedback) toast('归还信息已暂存，暂存不会改变设备台账与归还单状态。');
+    return true;
+  }
+
+  function saveApplication() {
+    const reason=document.getElementById('applicationReason'), task=document.getElementById('applicationTask'), start=document.getElementById('applicationStart'), end=document.getElementById('applicationEnd');
+    if(!start.value||!end.value){toast('请填写申请开始日期和结束日期');return;}
+    if(end.value<start.value){toast('申请结束日期不得早于开始日期');return;}
+    if(reason.value==='检测'&&!task.value){toast('检测申请必须选择关联任务');return;}
+    if(!selectedDevices.length){toast('请至少选择一台关联设备');return;}
+    const list=Q?Q.read(Q.KEYS.applicationDocuments,[]):[]; const id=currentApplicationId();
+    const record={id,applicant:'吴文浩',company:'海康检测有限公司',reason:reason.value,task:task.value||'-',deviceIds:selectedDevices.map(device=>device.id),count:selectedDevices.length,start:start.value,end:end.value,created:'2026-12-09 09:30',status:'未开始',overdue:'否',version:Date.now()};
+    const next=list.filter(item=>item.id!==id); next.unshift(record); if(Q)Q.write(Q.KEYS.applicationDocuments,next);
+    toast('申请单已保存，可在APP端打开该申请单完成设备扫码。'); setTimeout(()=>navigate('applications'),650);
+  }
+
+  function validateApplicationAudit(button) {
+    const id=button.dataset.auditApplication; const reason=button.dataset.applicationReason; const ids=(button.dataset.deviceIds||'').split(',').filter(Boolean); const devices=ids.map(value=>D.equipment.find(item=>item.id===value)).filter(Boolean);
+    const missing=devices.filter(device=>!Q||!Q.getScan('application',id,device.id));
+    if(missing.length){showMessageModal('validationModal',`当前申请单仍有${missing.length}台设备未完成扫码，请通过APP完成设备扫码后，再发起审核。`);return;}
+    const invalid=devices.find(device=>!isSelectableForReason(device,reason));
+    if(invalid){const detail=reason==='检测'&&invalid.status==='空闲'&&invalid.enabled==='禁用'?'已禁用':invalid.status;showMessageModal('validationModal',`设备${invalid.name}（${invalid.id}）当前${detail}，无法发起审核。`);return;}
+    toast('发起审核校验通过，已提交至现有审批流程。');
+  }
+
   function validateReturnForm() {
     const reason=reasonParam();
     const conditions=Array.from(document.querySelectorAll('.device-condition'));
+    const r=D.returns.find(item=>item.reason===reason)||D.returns[0];
+    let incomplete=0;
     for (const select of conditions) {
       const index=select.dataset.index;
       const note=((document.querySelector(`.return-note[data-index="${index}"]`)||{}).value||'').trim();
-      if (['异常','丢失'].includes(select.value) && !note) { toast(`${select.value}设备必须填写备注说明`); return false; }
+      const row=select.closest('[data-return-device]'); const scanned=Q&&Q.getScan('return',r.id,row.dataset.returnDevice);
+      if (select.value==='丢失'&&!note){showMessageModal('returnValidationModal','请填写设备丢失说明。');return false;}
+      if (select.value==='异常'&&!note){showMessageModal('returnValidationModal','请填写设备异常说明。');return false;}
+      if (select.value!=='丢失'&&!scanned) incomplete++;
     }
+    if(incomplete){showMessageModal('returnValidationModal',`当前归还单仍有${incomplete}台设备未完成归还处理，请完成设备扫码及归还信息填写后，再提交归还。`);return false;}
     if (['检定','维修'].includes(reason) && conditions.some(select=>select.value==='异常')) {
-      toast(`${reason}设备状态为异常时不能完成归还，请处理后再提交`); return false;
+      showMessageModal('returnValidationModal','当前设备情况异常，暂无法完成归还，请处理后再提交。'); return false;
     }
     if (reason==='检定') {
       const normalIndexes=conditions.filter(select=>select.value==='正常').map(select=>select.dataset.index);
@@ -397,6 +477,20 @@
       if (missing) { toast('设备情况为正常的检定设备需上传1个检定证书附件'); return false; }
     }
     return true;
+  }
+
+  function submitReturn() {
+    if(!validateReturnForm()) return;
+    tempSaveReturn(false);
+    if(reasonParam()==='检定'){
+      const normal=Array.from(document.querySelectorAll('.device-condition')).filter(select=>select.value==='正常');
+      const records=JSON.parse(localStorage.getItem('equipmentInspectionRecordsDemo')||'[]');
+      normal.forEach(select=>{const index=select.dataset.index;const file=document.getElementById(`returnCertificate${index}`);const certInput=document.querySelector(`.reason-detail[data-index="${index}"] input[value^="JD"]`);const equipmentId=(select.closest('[data-return-device]')||{}).dataset?.returnDevice||'';const record={equipmentId,date:'2026-12-09',dept:'湖北省计量测试技术研究院',result:'合格',valid:'2027-12-08',cert:certInput?certInput.value:`JD20261209${String(records.length+1).padStart(3,'0')}`,file:file&&file.files&&file.files[0]?file.files[0].name:'检定证书.pdf',source:'检定申请'};if(!records.some(item=>item.equipmentId===record.equipmentId&&item.cert===record.cert))records.push(record);});
+      localStorage.setItem('equipmentInspectionRecordsDemo',JSON.stringify(records));
+    }
+    const reminded=persistReturnState();
+    toast(reminded.lost?'归还已完成；已向管理员生成一次“设备丢失”提醒':reminded.abnormal?'归还已完成；已向管理员生成设备异常提醒':'归还处理已完成，相关状态与历史记录已同步');
+    setTimeout(()=>navigate('returns'),700);
   }
 
   function renderUsage() {
@@ -431,6 +525,28 @@
 
   function toast(message) {
     const node = document.createElement('div'); node.className = 'toast'; node.textContent = message; document.body.appendChild(node); setTimeout(()=>node.remove(), 1800);
+  }
+  function showMessageModal(id, message) {
+    const modal = document.getElementById(id); if (!modal) return;
+    const target = modal.querySelector('#validationMessage, #returnValidationMessage, #scanHintMessage');
+    if (target && message) target.textContent = message;
+    modal.classList.add('show');
+  }
+  function closeMessageModal(target) { const modal = target.closest('.modal-mask'); if (modal) modal.classList.remove('show'); }
+
+  function refreshScanUI(type) {
+    if (type === 'application') { updateSelectedDevices(); toast('扫码状态已更新。'); return; }
+    const r = D.returns.find(item=>item.reason===reasonParam()) || D.returns[0];
+    document.querySelectorAll('[data-return-device]').forEach(row => {
+      const id = row.dataset.returnDevice; const scanned = Q && Q.getScan('return', r.id, id);
+      row.dataset.scanned = scanned ? 'true' : 'false';
+      const scanCell = row.querySelector('.return-scan-cell'); if (scanCell) scanCell.innerHTML = tag(scanned ? '已扫码' : '未扫码');
+      const scanButton = row.querySelector('[data-return-scan]'); if (scanButton) { scanButton.disabled=!!scanned; scanButton.classList.toggle('link-disabled',!!scanned); }
+      const condition = row.querySelector('.device-condition'); const lost = condition && condition.value === '丢失';
+      row.querySelectorAll('.device-condition,.handle-way,.return-note,.return-result').forEach(control=>control.disabled=!scanned&&!lost);
+      if(condition) syncReturnDeviceState(condition.dataset.index,false);
+    });
+    toast('扫码状态已更新。');
   }
   function queryRows() {
     const filters = Array.from(document.querySelectorAll('[data-filter]')).map(el=>({key:el.dataset.filter,value:el.value.trim()})).filter(x=>x.value);
@@ -500,6 +616,8 @@
     const company = D.testingCompanies.find(item => item.id === (companySelect ? companySelect.value : '')) || null;
     const id = form.dataset.equipmentId;
     const companyData = { testingCompanyId:company ? company.id : '', testingCompanyName:company ? company.name : '' };
+    const placement = ((document.getElementById('equipmentPlacement') || {}).value || '').trim();
+    if (placement.length > 100) { toast('放置位置最多输入100个字符。'); return; }
     if (page === 'equipmentEdit') {
       const device = D.equipment.find(item => item.id === id);
       const status = document.getElementById('equipmentStatus');
@@ -507,6 +625,9 @@
       const period = document.getElementById('equipmentPeriod');
       const trace = document.getElementById('equipmentTrace');
       if (device && period && trace) Object.assign(device,{period:period.value,trace:trace.value});
+      const placements = JSON.parse(localStorage.getItem('equipmentPlacementBindingsV3') || '{}');
+      placements[id] = placement; localStorage.setItem('equipmentPlacementBindingsV3', JSON.stringify(placements));
+      if (device) device.placement = placement;
       if (status && status.dataset.originalStatus === '丢失') {
         const note = status.value === '空闲' ? (document.getElementById('recoveryNote') || {}).value : (document.getElementById('disposalNote') || {}).value;
         if (status.value === '空闲' && !String(note||'').trim()) { toast('丢失设备找回时必须填写找回说明'); return; }
@@ -546,12 +667,13 @@
     const device = {
       id, name:fieldValue('equipmentName') || '新建设备', model:fieldValue('equipmentModel'), tech:fieldValue('equipmentTech'), maker:fieldValue('equipmentMaker'), factoryNo:fieldValue('equipmentFactoryNo'), currentNo:fieldValue('equipmentCurrentNo'),
       dept:fieldValue('equipmentDept') === '请选择归属部门' ? '' : fieldValue('equipmentDept'), purchaseDate:fieldValue('equipmentPurchaseDate'), purchaseAmount:fieldValue('equipmentPurchaseAmount'), invoice:invoiceInput && invoiceInput.files[0] ? invoiceInput.files[0].name : '',
-      status:'空闲', enabled:'启用', checkDate:inspection.date, valid:inspection.valid, cert:inspection.cert, created:'2026-08-31 16:21', period:fieldValue('equipmentPeriod'), trace:fieldValue('equipmentTrace'), checkDept:inspection.dept, inspectionResult:inspection.result, certificateFile:inspection.file, currentApplication:'', inspectionRecords:[inspection], hasHistory:false,
+      status:'空闲', enabled:'启用', checkDate:inspection.date, valid:inspection.valid, cert:inspection.cert, created:'2026-08-31 16:21', period:fieldValue('equipmentPeriod'), trace:fieldValue('equipmentTrace'), checkDept:inspection.dept, inspectionResult:inspection.result, certificateFile:inspection.file, currentApplication:'', placement, inspectionRecords:[inspection], hasHistory:false,
       ...companyData
     };
     const devices = JSON.parse(localStorage.getItem('equipmentAddedDevicesDemo') || '[]').filter(item => item.id !== id);
     devices.push(device);
     localStorage.setItem('equipmentAddedDevicesDemo', JSON.stringify(devices));
+    if (Q) Q.ensureCodes([device]);
     toast('设备保存成功');
     setTimeout(()=>navigate('equipmentDetail',`id=${encodeURIComponent(id)}`),450);
   }
@@ -560,6 +682,8 @@
     updateReborrow();
     updateLostDispositionFields();
     document.querySelectorAll('.device-condition').forEach(select=>syncReturnDeviceState(select.dataset.index,false));
+    const square = document.getElementById('detailQrSquare');
+    if (square && Q) Q.renderSquare(square, routeEquipment(), 176);
   }
 
   document.addEventListener('click', event => {
@@ -570,6 +694,21 @@
     const toastBtn = event.target.closest('[data-toast]'); if (toastBtn) { toast(toastBtn.dataset.toast); return; }
     const preview = event.target.closest('[data-preview-file]'); if (preview) { const file=preview.dataset.previewFile; window.open(`data:text/plain;charset=utf-8,${encodeURIComponent(`附件预览\n\n文件名：${file}\n\n此文件为HTML原型中的模拟附件。`)}`,'_blank'); return; }
     const download = event.target.closest('[data-download-file]'); if (download) { const file=download.dataset.downloadFile; const blob=new Blob([`AI数智检测系统模拟附件\r\n文件名：${file}`],{type:'application/octet-stream'}); const url=URL.createObjectURL(blob); const anchor=document.createElement('a'); anchor.href=url; anchor.download=file; document.body.appendChild(anchor); anchor.click(); anchor.remove(); setTimeout(()=>URL.revokeObjectURL(url),500); toast(`已下载 ${file}`); return; }
+    const qrPreview=event.target.closest('[data-preview-qr]'); if(qrPreview){const device=D.equipment.find(item=>item.id===qrPreview.dataset.previewQr);const modal=document.getElementById('qrPreviewModal');try{const canvas=Q.labelCanvas(device);const previewTarget=document.getElementById('qrLabelPreview');previewTarget.replaceChildren(canvas);canvas.style.width='100%';canvas.style.height='auto';modal.dataset.equipmentId=device.id;modal.classList.add('show');}catch(_){toast('二维码下载失败，请重试。');}return;}
+    if(event.target.closest('[data-close-qr]')){document.getElementById('qrPreviewModal').classList.remove('show');return;}
+    if(event.target.closest('[data-download-qr]')){const modal=document.getElementById('qrPreviewModal');const device=D.equipment.find(item=>item.id===modal.dataset.equipmentId);Q.downloadLabel(device).then(()=>toast('二维码标签已下载。')).catch(()=>toast('二维码下载失败，请重试。'));return;}
+    const detailQr=event.target.closest('[data-download-detail-qr]');if(detailQr){const device=D.equipment.find(item=>item.id===detailQr.dataset.downloadDetailQr);Q.downloadLabel(device).then(()=>toast('二维码标签已下载。')).catch(()=>toast('二维码下载失败，请重试。'));return;}
+    if(event.target.closest('[data-batch-qr]')){const devices=Array.from(document.querySelectorAll('.row-check:checked')).map(input=>D.equipment.find(item=>item.id===input.closest('tr').dataset.equipmentId)).filter(Boolean);if(!devices.length){toast('请至少选择一台设备。');return;}Q.downloadBatch(devices).then(()=>toast(`已生成${devices.length}台设备的二维码ZIP。`)).catch(error=>toast(`批量下载失败：${error.message||'二维码生成失败，请重试。'}`));return;}
+    if(event.target.closest('[data-close-message]')){closeMessageModal(event.target);return;}
+    const applicationScan=event.target.closest('[data-application-scan]');if(applicationScan){const form=document.querySelector('[data-application-id]');const message=form&&form.dataset.applicationSaved==='true'?'请通过APP端打开对应申请单完成设备扫码。若有未保存修改，请先保存。':'当前PC端暂不支持直接扫码，请先点击「提交申请」保存申请单，再通过APP端打开对应申请单完成设备扫码。';showMessageModal('scanHintModal',message);return;}
+    const refreshScans=event.target.closest('[data-refresh-scans]');if(refreshScans){try{refreshScanUI(refreshScans.dataset.refreshScans);}catch(_){toast('获取扫码状态失败，请重试。');}return;}
+    if(event.target.closest('[data-save-application]')){saveApplication();return;}
+    const audit=event.target.closest('[data-audit-application]');if(audit){validateApplicationAudit(audit);return;}
+    if(event.target.closest('[data-return-scan]')){showMessageModal('returnScanHintModal');return;}
+    const markLost=event.target.closest('[data-mark-lost]');if(markLost){const row=markLost.closest('[data-return-device]');const condition=row.querySelector('.device-condition');condition.disabled=false;condition.value='丢失';row.querySelector('.handle-way').disabled=false;row.querySelector('.return-note').disabled=false;row.querySelector('.return-result').disabled=false;syncReturnDeviceState(markLost.dataset.index,false);markLost.outerHTML=`<button class="link-btn" data-cancel-lost="${markLost.dataset.markLost}" data-index="${markLost.dataset.index}">取消丢失</button>`;return;}
+    const cancelLost=event.target.closest('[data-cancel-lost]');if(cancelLost){const row=cancelLost.closest('[data-return-device]');const condition=row.querySelector('.device-condition');condition.value='正常';const scanned=row.dataset.scanned==='true';row.querySelectorAll('.device-condition,.handle-way,.return-note,.return-result').forEach(control=>control.disabled=!scanned);row.querySelector('.return-note').value='';syncReturnDeviceState(cancelLost.dataset.index,false);cancelLost.outerHTML=`<button class="link-btn link-danger" data-mark-lost="${cancelLost.dataset.cancelLost}" data-index="${cancelLost.dataset.index}">标记丢失</button>`;return;}
+    if(event.target.closest('[data-temp-save-return]')){tempSaveReturn(true);return;}
+    if(event.target.closest('[data-submit-return]')){submitReturn();return;}
     if (event.target.closest('[data-query]')) { queryRows(); return; }
     if (event.target.closest('[data-reset]')) { resetFilters(); return; }
     if (event.target.closest('[data-delete-row]')) { const row=event.target.closest('tr'); if(row) row.remove(); toast('记录已删除'); return; }
@@ -585,7 +724,7 @@
     if (event.target.closest('[data-modal-query]')) { filterDeviceModalRows(); return; }
     if (event.target.closest('[data-modal-reset]')) { document.getElementById('modalDeviceName').value=''; document.getElementById('modalDeviceStatus').value=''; filterDeviceModalRows(); return; }
     if (event.target.closest('[data-confirm-devices]')) { const ids=Array.from(document.querySelectorAll('.modal-check:checked')).map(x=>x.value); selectedDevices=D.equipment.filter(e=>ids.includes(e.id)); updateSelectedDevices(); document.getElementById('deviceModal').classList.remove('show'); toast(`已选择 ${selectedDevices.length} 台设备`); return; }
-    const remove = event.target.closest('[data-remove-device]'); if(remove){selectedDevices=selectedDevices.filter(e=>e.id!==remove.dataset.removeDevice);updateSelectedDevices();return;}
+    const remove = event.target.closest('[data-remove-device]'); if(remove){if(Q)Q.clearScan('application',currentApplicationId(),remove.dataset.removeDevice);selectedDevices=selectedDevices.filter(e=>e.id!==remove.dataset.removeDevice);updateSelectedDevices();return;}
     const save = event.target.closest('[data-save-go]'); if(save && (page==='equipmentAdd'||page==='equipmentEdit')) { saveEquipmentForm(); return; } if(save){
       if(page==='applicationAdd'){const reason=document.getElementById('applicationReason'),task=document.getElementById('applicationTask'),start=document.getElementById('applicationStart'),end=document.getElementById('applicationEnd');if(!start.value||!end.value){toast('请填写申请开始日期和结束日期');return;}if(end.value<start.value){toast('申请结束日期不得早于开始日期');return;}if(reason.value==='检测'&&!task.value){toast('检测申请必须选择关联任务');return;}if(!selectedDevices.length){toast('请至少选择一台关联设备');return;}}
       if(page==='returnProcess'){

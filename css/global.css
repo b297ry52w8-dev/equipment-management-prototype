@@ -58,7 +58,9 @@ a { color: var(--primary-color); text-decoration: none; }
 
 .workspace { margin-left: var(--sidebar-width); padding-top: var(--top-height); min-height: 100vh; }
 .tabbar { height: var(--tabs-height); position: sticky; top: var(--top-height); z-index: 15; background: #fff; border-bottom: 1px solid var(--border-color); display: flex; align-items: center; padding: 0 16px; }
-.tab-collapse { width: 40px; color: #5b6f86; font-size: 23px; }
+.tab-collapse { width: 40px; height: 38px; flex: 0 0 40px; padding: 0; border: 0; background: transparent; color: #5b6f86; font-size: 23px; display: inline-flex; align-items: center; justify-content: flex-start; }
+.tab-collapse:hover { color: var(--primary-color); }
+.tab-collapse:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 1px; }
 .tabs { display: flex; gap: 4px; overflow: hidden; flex: 1; }
 .tab { height: 38px; display: inline-flex; align-items: center; gap: 10px; padding: 0 14px; border: 1px solid var(--border-color); background: #fff; color: #38485b; border-radius: 3px; white-space: nowrap; }
 .tab.current { background: var(--primary-color); color: #fff; border-color: var(--primary-color); }
@@ -269,3 +271,7 @@ a { color: var(--primary-color); text-decoration: none; }
   .search-grid { grid-template-columns: repeat(3, minmax(210px, 1fr)); gap: 17px 20px; }
   .form-grid { grid-template-columns: repeat(2, minmax(280px, 1fr)); }
 }
+
+/* V3 二维码与跨端扫码增量样式 */
+.status-scanned{color:#179b50;background:#e8f7ee;border-color:#c9edd6}.status-unscanned{color:#d64242;background:#fff0f0;border-color:#f6cccc}.section-actions{display:flex;gap:10px;align-items:center}.equipment-base-layout{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:24px;align-items:start}.equipment-qr-panel{border:1px solid var(--border-color);background:#fff;padding:15px;text-align:center}.equipment-qr-title{font-weight:600;color:#303d50;margin-bottom:10px}.detail-qr-square{width:176px;height:176px;margin:0 auto 8px;background:#fff}.detail-qr-square canvas{display:block}.qr-download-link{font-size:14px}.qr-modal{width:760px}.qr-label-preview{min-height:260px;padding:26px;background:#f5f7fa;display:flex;align-items:center;justify-content:center}.qr-label-preview canvas{display:block;max-width:100%;border:1px solid #ccd4df;box-shadow:0 8px 20px rgba(34,58,94,.14)}.qr-rule-note{margin-top:14px;color:#6e7b8e;font-size:13px}.message-modal{width:520px}.message-modal .modal-body{display:flex;gap:14px;align-items:flex-start;padding:26px}.modal-message-icon{width:30px;height:30px;flex:0 0 30px;border-radius:50%;display:grid;place-items:center;background:#2581da;color:#fff;font-weight:700}.modal-message-text{color:#364255;line-height:1.8}.process-table{min-width:1500px}.return-scan-cell{white-space:nowrap}.link-btn+.link-btn{margin-left:8px}.control:disabled{color:#8b96a6;background:#f3f5f8;cursor:not-allowed}
+@media(max-width:1500px){.equipment-base-layout{grid-template-columns:minmax(0,1fr) 210px}.detail-qr-square{width:160px;height:160px}.detail-qr-square canvas{width:160px!important;height:160px!important}}

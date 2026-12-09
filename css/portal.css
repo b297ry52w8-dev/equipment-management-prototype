@@ -1,0 +1,141 @@
+/* 统一入口页专用；设备管理业务页继续使用原有布局。 */
+html.prototype-portal,
+.prototype-portal-body {
+  min-width: 0;
+}
+
+.prototype-portal-body {
+  min-height: 100vh;
+}
+
+.portal-header {
+  position: static;
+  box-shadow: none;
+  align-items: center;
+  padding-right: 28px;
+}
+
+.portal-header .brand {
+  width: auto;
+  padding-right: 28px;
+}
+
+.portal-header-title {
+  border-left: 1px solid rgba(255, 255, 255, .4);
+  padding-left: 24px;
+  font-size: 16px;
+}
+
+.portal-header-note {
+  margin-left: auto;
+  font-size: 14px;
+}
+
+.portal-main {
+  width: min(900px, calc(100% - 40px));
+  margin: 84px auto 32px;
+}
+
+.portal-panel {
+  border: 1px solid var(--border-color);
+  background: #fff;
+}
+
+.portal-intro {
+  padding: 30px 32px 24px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.portal-intro h1 {
+  margin: 0 0 12px;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.portal-intro p,
+.portal-entry p {
+  margin: 0;
+  color: var(--text-secondary);
+  line-height: 1.7;
+}
+
+.portal-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  padding: 28px 32px;
+}
+
+.portal-entry + .portal-entry {
+  border-top: 1px solid var(--border-color);
+}
+
+.portal-entry h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.portal-entry .btn {
+  min-width: 136px;
+  flex: 0 0 auto;
+}
+
+.portal-entry .btn:focus-visible {
+  outline: 3px solid #85b9e9;
+  outline-offset: 3px;
+}
+
+.portal-footer {
+  margin: 24px 0 0;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+@media (max-width: 600px) {
+  .portal-header {
+    padding-right: 16px;
+  }
+
+  .portal-header .brand {
+    padding-left: 16px;
+    padding-right: 16px;
+    gap: 10px;
+  }
+
+  .portal-header .brand-title {
+    font-size: 18px;
+  }
+
+  .portal-header-title {
+    padding-left: 16px;
+    font-size: 14px;
+  }
+
+  .portal-header-note {
+    display: none;
+  }
+
+  .portal-main {
+    width: calc(100% - 32px);
+    margin-top: 32px;
+  }
+
+  .portal-intro {
+    padding: 24px;
+  }
+
+  .portal-intro h1 {
+    font-size: 22px;
+  }
+
+  .portal-entry {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 18px;
+    padding: 24px;
+  }
+}
